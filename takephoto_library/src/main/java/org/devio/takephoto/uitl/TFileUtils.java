@@ -4,6 +4,7 @@ import android.content.Context;
 import android.util.Log;
 
 import java.io.File;
+import java.io.IOException;
 
 /**
  * Author: crazycodeboy
@@ -15,22 +16,19 @@ import java.io.File;
  */
 public class TFileUtils {
     private static final String TAG = "TFileUtils";
-    private static String DEFAULT_DISK_CACHE_DIR = "takephoto_cache";
-
+    /** Returns a new JPEG target or null. Never fall back to the caller's file. */
     public static File getPhotoCacheDir(Context context, File file) {
-        File cacheDir = context.getCacheDir();
-        if (cacheDir != null) {
-            File mCacheDir = new File(cacheDir, DEFAULT_DISK_CACHE_DIR);
-            if (!mCacheDir.mkdirs() && (!mCacheDir.exists() || !mCacheDir.isDirectory())) {
-                return file;
-            } else {
-                return new File(mCacheDir, file.getName());
-            }
+        try {
+            return PhotoFiles.createOutput(context.getCacheDir());
+        } catch (IOException | SecurityException e) {
+            Log.e(TAG, "Cannot create a separate photo output");
+            return null;
         }
-        if (Log.isLoggable(TAG, Log.ERROR)) {
-            Log.e(TAG, "default disk cache dir is null");
-        }
-        return file;
+    }
+
+    public static boolean removeAfterSuccess(String source, String output) {
+        return source != null && output != null
+            && PhotoFiles.removeAfterSuccess(new File(source), new File(output));
     }
 
     public static void delete(String path) {

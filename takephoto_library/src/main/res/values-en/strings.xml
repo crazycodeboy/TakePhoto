@@ -7,6 +7,7 @@
     <string name="tip_compress_failed">"%1$s Picture compression failure:%2$s picturePath:%3$s"</string>
     <string name="msg_crop_failed">"There are pictures of crop failures."</string>
     <string name="msg_compress_failed">"There are pictures of compress failures."</string>
+    <string name="msg_missing_image">No image was returned.</string>
     <string name="msg_crop_canceled">" canceled crop"</string>
     <string name="msg_operation_canceled">"Operation canceled."</string>
     <string name="tip_permission_camera">No permission to use the camera, open the rights management</string>
