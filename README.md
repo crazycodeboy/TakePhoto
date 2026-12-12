@@ -82,11 +82,11 @@ GitHub地址： [https://github.com/crazycodeboy/TakePhoto](https://github.com/c
  void takeFail(TResult result,String msg);
  void takeCancel();
 ```  
-此方式使用简单，满足的大部分的使用需求，具体使用详见[simple](https://github.com/crazycodeboy/TakePhoto/blob/master/simple/src/main/java/com/jph/simple/SimpleActivity.java)。如果通过继承的方式无法满足实际项目的使用，可以通过下面介绍的方式。  
+此方式使用简单，满足的大部分的使用需求，具体使用详见[simple](https://github.com/crazycodeboy/TakePhoto/blob/master/simple/src/main/java/org/devio/simple/SimpleActivity.java)。如果通过继承的方式无法满足实际项目的使用，可以通过下面介绍的方式。  
 
 **方式二：通过组装的方式**  
 
-可参照：[TakePhotoActivity](https://github.com/crazycodeboy/TakePhoto/blob/master/takephoto_library/src/main/java/com/jph/takephoto/app/TakePhotoActivity.java)，以下为主要步骤：  
+可参照：[TakePhotoActivity](https://github.com/crazycodeboy/TakePhoto/blob/master/takephoto_library/src/main/java/org/devio/takephoto/app/TakePhotoActivity.java)，以下为主要步骤：  
 
 1.实现`TakePhoto.TakeResultListener,InvokeListener`接口。
 
@@ -331,7 +331,7 @@ void onCrop(MultipleCrop multipleCrop, CropOptions options)throws TException;
 由于不同Android Rom厂商对系统有不同程度的定制，有可能系统中没有自带或第三方的裁剪工具，所以为了提高`TakePhoto`的兼容性，当系统中没有自带或第三方裁剪工具时，`TakePhoto`会自动切换到使用`TakePhoto`自带的裁剪工具进行裁剪。  
 
 >另外TakePhoto4.0+支持指定使用TakePhoto自带相册,如：`takePhoto.setTakePhotoOptions(new TakePhotoOptions.Builder().setWithOwnGallery(true).create());`
-详情可参考:[Demo](https://github.com/crazycodeboy/TakePhoto/blob/master/simple/src/main/java/com/jph/simple/CustomHelper.java)
+详情可参考:[Demo](https://github.com/crazycodeboy/TakePhoto/blob/master/simple/src/main/java/org/devio/simple/CustomHelper.java)
 
 ### 压缩图片
 你可以选择是否对图片进行压缩处理，你只需要告诉它你是否要启用压缩功能以及`CompressConfig`即可。  
@@ -404,7 +404,7 @@ CompressConfig config=CompressConfig.ofLuban(option);
 takePhoto.onEnableCompress(config,showProgressBar);
 ```
 
->详情可参考Demo:[CustomHelper.java](https://github.com/crazycodeboy/TakePhoto/blob/master/simple/src/main/java/com/jph/simple/CustomHelper.java)
+>详情可参考Demo:[CustomHelper.java](https://github.com/crazycodeboy/TakePhoto/blob/master/simple/src/main/java/org/devio/simple/CustomHelper.java)
 
 
 ## 兼容性
