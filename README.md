@@ -2,7 +2,9 @@
 
 Android 拍照、相册多选、裁剪与图片压缩库。正在维护 4.x 项目的开发者，可以在这里复现原图被改写的问题，并按入口迁移到 Android Photo Picker。
 
-[原图保护与迁移清单](docs/migration.md) · [4.x API 与示例](docs/legacy-4.x.md) · [Run the JPEG checks in English](tests/photo-safety/README.md) · [Apache 2.0](LICENSE)
+Android photo picker, camera, cropping and compression library. [Compare two legacy versions and the source fix using disposable JPEGs.](tests/photo-safety/README.md)
+
+[原图保护与迁移清单](docs/migration.md) · [4.x API 与示例](docs/legacy-4.x.md) · [维护手记](docs/notes/01-original-photo.md) · [Apache 2.0](LICENSE)
 
 > **维护状态**　[v4.0.3](https://github.com/crazycodeboy/TakePhoto/tree/v4.0.3) 和 [v4.1.0](https://github.com/crazycodeboy/TakePhoto/releases/tag/v4.1.0) 都不含下文修复。当前改动仅在本分支源码中，尚未发布新版 AAR。新项目可从 [Android Photo Picker](https://developer.android.com/training/data-storage/shared/photo-picker) 开始。
 
@@ -11,6 +13,8 @@ Android 拍照、相册多选、裁剪与图片压缩库。正在维护 4.x 项�
 在 v4.0.3 和 v4.1.0 的对照实验里，**相册原图被删了**。复现时，我们复用同一个 TakePhoto 实例，直接调用 `onPickMultiple`，启用内置压缩并设置 `enableReserveRaw(false)`，且原文件可写。旧代码把上一次拍照的来源标记带到了这次多选。
 
 维护旧应用时，先让压缩器处理**可丢弃的副本**。即使使用默认的保留原图配置，旧版遇到缓存目录不可用时，仍可能把压缩结果写回输入文件。
+
+[读维护手记 01](docs/notes/01-original-photo.md)　用 AI 辅助追踪一次误删，为什么只测新实例发现不了问题？
 
 ### 用一条命令复现
 
@@ -36,4 +40,4 @@ node tests/photo-safety/run.mjs --compare
 - **查找旧 API**　[拍照与选图](docs/legacy-4.x.md#获取图片) · [裁剪](docs/legacy-4.x.md#裁剪图片) · [压缩](docs/legacy-4.x.md#压缩图片) · [示例工程](simple/)
 - **反馈差异**　[提交合成图片能复现的案例](https://github.com/crazycodeboy/TakePhoto/issues/new)，附版本、机型、Android 版本和调用顺序。请隐去私人路径与照片。
 
-如果这套检查能帮你做代码审查，可以用 **Star** 收藏。想看 Android 真机验证和老项目迁移的后续实践，欢迎关注作者 [@crazycodeboy](https://github.com/crazycodeboy)。
+如果这套检查能帮你做代码审查，可以用 **Star** 收藏。想继续看 AI 辅助维护老项目的实验和 Android 真机验证，欢迎在 GitHub 关注作者 [@crazycodeboy](https://github.com/crazycodeboy)。

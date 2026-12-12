@@ -48,13 +48,15 @@ function run(baseline) {
         const java = cmd => process.env.JAVA_HOME ? join(process.env.JAVA_HOME, 'bin', cmd) : cmd;
         exec(java('javac'), ['-encoding', 'UTF-8', '-proc:none', '-d', dir, ...sources, test]);
         const log = exec(java('java'), ['-Djava.awt.headless=true', '-cp', dir, 'PhotoSafety']);
-        const rows = log.trim().split(/\r?\n/).map(line => {
+        const lines = log.trim().split(/\r?\n/);
+        const observations = lines.filter(line => line.startsWith('OBS ')).map(line => line.slice(4));
+        const rows = lines.filter(line => !line.startsWith('OBS ')).map(line => {
             const [, status, name] = /^(PASS|FAIL) (.+)$/.exec(line) || [];
             if (!name) throw Error('Unexpected test output: ' + line);
             return [name, status];
         });
         if (!rows.length || new Map(rows).size !== rows.length) throw Error('Missing or duplicate checks');
-        return new Map(rows);
+        return { label: baseline?.label ?? 'Local', rows: new Map(rows), observations };
     } finally {
         if (existsSync(dir) && realpathSync(dir) === dir && dirname(dir) === parent
             && /^takephoto-jvm-[a-zA-Z0-9]{6}$/.test(basename(dir))) {
@@ -64,11 +66,16 @@ function run(baseline) {
 }
 
 try {
-    const before = process.argv.includes('--compare')
-        ? baselines.map(b => ({ label: b.label, rows: run(b) })) : [];
-    const after = run();
-    const columns = [...before, { label: 'Local', rows: after }];
+    const before = process.argv.includes('--compare') ? baselines.map(run) : [];
+    const local = run();
+    const after = local.rows;
+    const columns = [...before, local];
     console.log('Synthetic JPEGs • JVM + ImageIO • Android collaborators replaced');
+    console.log('Gallery multi-select after a camera request (fresh = no prior request, keep=false)');
+    for (const { label, observations } of columns) {
+        for (const line of observations) console.log(label.padEnd(9) + line);
+    }
+    console.log();
     console.log(columns.map(c => c.label.padEnd(9)).join('') + 'Scenario');
     for (const name of after.keys()) {
         if (before.some(b => !b.rows.has(name) || b.rows.size !== after.size)) {

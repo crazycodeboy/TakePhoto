@@ -140,9 +140,14 @@ public class PhotoSafety {
         byte[] before = Files.readAllBytes(gallery);
         host.compress(false, LIMIT);
         Event result = host.pick(gallery);
-        check("Multi-select preserves gallery bytes (" + prior + ")", result.ok() && unchanged(gallery, before));
-        check("Multi-select source is OTHER (" + prior + ")", result.ok()
-            && result.image().getFromType() == TImage.FromType.OTHER);
+        TImage image = result.result() == null ? null : result.image();
+        TImage.FromType source = image == null ? null : image.getFromType();
+        boolean intact = unchanged(gallery, before);
+        String status = intact ? "unchanged" : Files.notExists(gallery) ? "missing" : "changed";
+        System.out.printf("OBS prior=%-7s callback=%-7s source=%-6s original=%s%n",
+            prior, result.state(), source, status);
+        check("Multi-select preserves gallery bytes (" + prior + ")", result.ok() && intact);
+        check("Multi-select source is OTHER (" + prior + ")", result.ok() && source == TImage.FromType.OTHER);
     }
 
     private void files() throws Exception {
