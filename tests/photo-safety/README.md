@@ -1,0 +1,38 @@
+# Does the original photo survive compression?
+
+TakePhoto is a legacy Android library for taking, picking, cropping and compressing photos. This small regression suite runs its Java callback and file handling code against disposable JPEGs. You can check your checkout without an Android SDK, sample app or personal photos.
+
+[中文说明](../../README.md) · [Test cases](PhotoSafety.java) · [Android stand-ins](fixtures.mjs) · [Migration notes in Chinese](../../docs/migration.md)
+
+## Run from the repository root
+
+Use Node.js 20 or later and JDK 17. Set `JAVA_HOME` to the JDK or put both `java` and `javac` on your path. No npm install is needed.
+
+```sh
+node tests/photo-safety/run.mjs --compare
+```
+
+The comparison reads the [v4.0.3](https://github.com/crazycodeboy/TakePhoto/tree/1159b02ab65029bb6af1b7adc90279ba79bfa95d) and [v4.1.0](https://github.com/crazycodeboy/TakePhoto/tree/d0141dde21b2e3b5fd1f7e52bfc7330f6d399757) sources with `git show`. Use a full clone containing both commits. The runner adjusts the test imports and stand-ins to match the older package name. The historical library files stay unchanged.
+
+For a source archive or shallow checkout, run `node tests/photo-safety/run.mjs` to check just your code. Neither command switches branches. All input and output images live in a new temporary directory.
+
+## Read the result
+
+A row passes when the behavior matches the assertion. Failures in the historical columns are expected. A failure in the checkout column or an error running the suite sets a nonzero exit code.
+
+```text
+v4.0.3   v4.1.0   Local    Scenario
+FAIL     FAIL     PASS     Multi-select preserves gallery bytes (cancel)
+FAIL     FAIL     PASS     Same name gives independent JPEGs
+FAIL     FAIL     PASS     No in-place fallback when cache fails
+```
+
+For example, the first row starts a camera request and cancels it. It then reuses the same instance to pick a synthetic gallery photo with `enableReserveRaw(false)`. It checks that the callback succeeds **and** the gallery file still exists with exactly the same bytes. That flag authorizes deleting a camera input after successful compression. It should never authorize removing a gallery item.
+
+The results measure individual assertions. Several rows can share one root cause. The suite also covers corrupt input, a blocked cache directory, an unattainable byte limit, an empty selection and saving the source type across a simulated activity recreation.
+
+## What still needs a device
+
+The suite uses Java ImageIO for JPEG I/O. It substitutes Android collaborators, runs posted callbacks immediately and uses file URIs. It does not exercise Android codecs or sampling, content providers, permissions, the real main thread, process death, UI, cropping, EXIF correction or Luban. A green run cannot certify an APK, AAR or target SDK.
+
+For an app that still ships an older copy, process a **disposable copy** of each image, keep the original and validate the actual output before upload. The source changes here do not update installed apps. If you [report a case](https://github.com/crazycodeboy/TakePhoto/issues/new), include the source version, device/API level, request sequence and compression settings. Use generated fixtures and remove private paths and metadata.

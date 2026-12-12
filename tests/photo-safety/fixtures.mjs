@@ -3,9 +3,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-export function writeFixtures(out) {
+export function writeFixtures(out, pkgName) {
     const sources = [];
-    const pkgName = 'org.devio.takephoto';
     function stub(fqcn,body){
      const sep=fqcn.lastIndexOf('.'),pkg=fqcn.slice(0,sep);
      const file=path.join(out,fqcn.replaceAll('.','/')+'.java');
