@@ -5,7 +5,6 @@ import android.content.ContentResolver;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.net.Uri;
-import android.os.Environment;
 import android.text.TextUtils;
 import android.util.Log;
 import android.webkit.MimeTypeMap;
@@ -68,29 +67,15 @@ public class TImageFiles {
      * InputStream 转File
      */
     public static void inputStreamToFile(InputStream is, File file) throws TException {
-        if (file == null) {
-            Log.i(TAG, "inputStreamToFile:file not be null");
-            throw new TException(TExceptionType.TYPE_WRITE_FAIL);
-        }
-        FileOutputStream fos = null;
-        try {
-            fos = new FileOutputStream(file);
-            byte[] buffer = new byte[1024 * 10];
-            int i;
-            while ((i = is.read(buffer)) != -1) {
-                fos.write(buffer, 0, i);
+        try (InputStream input = is) {
+            if (input == null || file == null) throw new IOException("Missing image stream");
+            try (FileOutputStream output = new FileOutputStream(file)) {
+                byte[] buffer = new byte[16384];
+                int count;
+                while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
             }
         } catch (IOException e) {
-            Log.e(TAG, "InputStream 写入文件出错:" + e.toString());
             throw new TException(TExceptionType.TYPE_WRITE_FAIL);
-        } finally {
-            try {
-                fos.flush();
-                fos.close();
-                is.close();
-            } catch (IOException e) {
-                e.printStackTrace();
-            }
         }
     }
 
@@ -106,12 +91,11 @@ public class TImageFiles {
         if (!checkMimeType(context, minType)) {
             throw new TException(TExceptionType.TYPE_NOT_IMAGE);
         }
-        File filesDir = context.getExternalFilesDir(Environment.DIRECTORY_PICTURES);
-        if (!filesDir.exists()) {
-            filesDir.mkdirs();
+        try {
+            return new File(PhotoFiles.directory(context.getCacheDir()), UUID.randomUUID() + "." + minType);
+        } catch (IOException e) {
+            throw new TException(TExceptionType.TYPE_WRITE_FAIL);
         }
-        File photoFile = new File(filesDir, UUID.randomUUID().toString() + "." + minType);
-        return photoFile;
     }
 
     /**
@@ -121,8 +105,8 @@ public class TImageFiles {
      * @return
      */
     public static boolean checkMimeType(Context context, String minType) {
-        boolean isPicture =
-            TextUtils.isEmpty(minType) ? false : ".jpg|.gif|.png|.bmp|.jpeg|.webp|".contains(minType.toLowerCase()) ? true : false;
+        boolean isPicture = minType != null &&
+            minType.toLowerCase(java.util.Locale.ROOT).matches("[.]?(jpe?g|gif|png|bmp|webp|heic|heif|avif)");
         if (!isPicture) {
             Toast.makeText(context, context.getResources().getText(org.devio.takephoto.R.string.tip_type_not_image), Toast.LENGTH_SHORT).show();
         }
@@ -152,12 +136,14 @@ public class TImageFiles {
             }
         }
         if (TextUtils.isEmpty(extension)) {
-            extension = getMimeTypeByFileName(TUriParse.getFileWithUri(uri, context).getName());
+            File local = TUriParse.getFileWithUri(uri, context);
+            if (local != null) extension = getMimeTypeByFileName(local.getName());
         }
         return extension;
     }
 
     public static String getMimeTypeByFileName(String fileName) {
-        return fileName.substring(fileName.lastIndexOf("."), fileName.length());
+        int dot = fileName.lastIndexOf('.');
+        return dot < 0 ? "" : fileName.substring(dot);
     }
 }

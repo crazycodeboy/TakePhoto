@@ -1,7 +1,6 @@
 package org.devio.simple;
 
 import android.net.Uri;
-import android.os.Environment;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.RadioGroup;
@@ -37,7 +36,7 @@ import java.io.File;
  */
 public class CustomHelper {
     private View rootView;
-    private RadioGroup rgCrop, rgCompress, rgFrom, rgCropSize, rgCropTool, rgShowProgressBar, rgPickTool, rgCompressTool, rgCorrectTool,
+    private RadioGroup rgCrop, rgCompress, rgFrom, rgCropSize, rgCropTool, rgShowProgressBar, rgCompressTool, rgCorrectTool,
         rgRawFile;
     private EditText etCropHeight, etCropWidth, etLimit, etSize, etHeightPx, etWidthPx;
 
@@ -56,7 +55,6 @@ public class CustomHelper {
         rgCompressTool = (RadioGroup) rootView.findViewById(R.id.rgCompressTool);
         rgCropSize = (RadioGroup) rootView.findViewById(R.id.rgCropSize);
         rgFrom = (RadioGroup) rootView.findViewById(R.id.rgFrom);
-        rgPickTool = (RadioGroup) rootView.findViewById(R.id.rgPickTool);
         rgRawFile = (RadioGroup) rootView.findViewById(R.id.rgRawFile);
         rgCorrectTool = (RadioGroup) rootView.findViewById(R.id.rgCorrectTool);
         rgShowProgressBar = (RadioGroup) rootView.findViewById(R.id.rgShowProgressBar);
@@ -73,57 +71,51 @@ public class CustomHelper {
     }
 
     public void onClick(View view, TakePhoto takePhoto) {
-        File file = new File(Environment.getExternalStorageDirectory(), "/temp/" + System.currentTimeMillis() + ".jpg");
-        if (!file.getParentFile().exists()) {
-            file.getParentFile().mkdirs();
+        try {
+            dispatch(view, takePhoto);
+        } catch (NumberFormatException invalid) {
+            android.widget.Toast.makeText(view.getContext(), "请输入有效的正整数", android.widget.Toast.LENGTH_SHORT).show();
         }
+    }
+
+    private static int positive(EditText input) {
+        int value = Integer.parseInt(input.getText().toString().trim());
+        if (value <= 0) throw new NumberFormatException();
+        return value;
+    }
+
+    private void dispatch(View view, TakePhoto takePhoto) {
+        File dir = new File(view.getContext().getCacheDir(), "takephoto_cache");
+        if (!dir.isDirectory() && !dir.mkdirs() && !dir.isDirectory()) {
+            android.widget.Toast.makeText(view.getContext(), "无法创建照片缓存", android.widget.Toast.LENGTH_SHORT).show();
+            return;
+        }
+        File file = new File(dir, "takephoto-" + java.util.UUID.randomUUID() + ".jpg");
         Uri imageUri = Uri.fromFile(file);
 
         configCompress(takePhoto);
         configTakePhotoOption(takePhoto);
-        switch (view.getId()) {
-            case R.id.btnPickBySelect:
-                int limit = Integer.parseInt(etLimit.getText().toString());
-                if (limit > 1) {
-                    if (rgCrop.getCheckedRadioButtonId() == R.id.rbCropYes) {
-                        takePhoto.onPickMultipleWithCrop(limit, getCropOptions());
-                    } else {
-                        takePhoto.onPickMultiple(limit);
-                    }
-                    return;
-                }
-                if (rgFrom.getCheckedRadioButtonId() == R.id.rbFile) {
-                    if (rgCrop.getCheckedRadioButtonId() == R.id.rbCropYes) {
-                        takePhoto.onPickFromDocumentsWithCrop(imageUri, getCropOptions());
-                    } else {
-                        takePhoto.onPickFromDocuments();
-                    }
-                    return;
-                } else {
-                    if (rgCrop.getCheckedRadioButtonId() == R.id.rbCropYes) {
-                        takePhoto.onPickFromGalleryWithCrop(imageUri, getCropOptions());
-                    } else {
-                        takePhoto.onPickFromGallery();
-                    }
-                }
-                break;
-            case R.id.btnPickByTake:
-                if (rgCrop.getCheckedRadioButtonId() == R.id.rbCropYes) {
-                    takePhoto.onPickFromCaptureWithCrop(imageUri, getCropOptions());
-                } else {
-                    takePhoto.onPickFromCapture(imageUri);
-                }
-                break;
-            default:
-                break;
+        CropOptions crop = getCropOptions();
+        if (view.getId() == R.id.btnPickBySelect) {
+            int limit = positive(etLimit);
+            if (limit > 1) {
+                if (crop != null) takePhoto.onPickMultipleWithCrop(limit, crop);
+                else takePhoto.onPickMultiple(limit);
+            } else if (rgFrom.getCheckedRadioButtonId() == R.id.rbFile) {
+                if (crop != null) takePhoto.onPickFromDocumentsWithCrop(imageUri, crop);
+                else takePhoto.onPickFromDocuments();
+            } else {
+                if (crop != null) takePhoto.onPickFromGalleryWithCrop(imageUri, crop);
+                else takePhoto.onPickFromGallery();
+            }
+        } else if (view.getId() == R.id.btnPickByTake) {
+            if (crop != null) takePhoto.onPickFromCaptureWithCrop(imageUri, crop);
+            else takePhoto.onPickFromCapture(imageUri);
         }
     }
 
     private void configTakePhotoOption(TakePhoto takePhoto) {
         TakePhotoOptions.Builder builder = new TakePhotoOptions.Builder();
-        if (rgPickTool.getCheckedRadioButtonId() == R.id.rbPickWithOwn) {
-            builder.setWithOwnGallery(true);
-        }
         if (rgCorrectTool.getCheckedRadioButtonId() == R.id.rbCorrectYes) {
             builder.setCorrectImage(true);
         }
@@ -136,9 +128,9 @@ public class CustomHelper {
             takePhoto.onEnableCompress(null, false);
             return;
         }
-        int maxSize = Integer.parseInt(etSize.getText().toString());
-        int width = Integer.parseInt(etCropWidth.getText().toString());
-        int height = Integer.parseInt(etHeightPx.getText().toString());
+        int maxSize = positive(etSize);
+        int width = positive(etWidthPx);
+        int height = positive(etHeightPx);
         boolean showProgressBar = rgShowProgressBar.getCheckedRadioButtonId() == R.id.rbShowYes ? true : false;
         boolean enableRawFile = rgRawFile.getCheckedRadioButtonId() == R.id.rbRawYes ? true : false;
         CompressConfig config;
@@ -161,8 +153,8 @@ public class CustomHelper {
         if (rgCrop.getCheckedRadioButtonId() != R.id.rbCropYes) {
             return null;
         }
-        int height = Integer.parseInt(etCropHeight.getText().toString());
-        int width = Integer.parseInt(etCropWidth.getText().toString());
+        int height = positive(etCropHeight);
+        int width = positive(etCropWidth);
         boolean withWonCrop = rgCropTool.getCheckedRadioButtonId() == R.id.rbCropOwn ? true : false;
 
         CropOptions.Builder builder = new CropOptions.Builder();

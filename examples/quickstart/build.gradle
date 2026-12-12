@@ -1,0 +1,38 @@
+buildscript {
+    repositories {
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'com.android.tools.build:gradle:8.10.1'
+    }
+}
+apply plugin: 'com.android.application'
+
+android {
+    namespace 'org.devio.takephoto.quickstart'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'org.devio.takephoto.quickstart'
+        minSdk 21
+        targetSdk 36
+        versionCode 50000
+        versionName '5.0.0'
+    }
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+}
+
+dependencies {
+    // Deliberately the only dependency. This app never links to the library project.
+    implementation 'io.github.crazycodeboy:takephoto:5.0.0'
+}

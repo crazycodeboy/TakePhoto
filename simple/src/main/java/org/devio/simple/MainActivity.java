@@ -35,14 +35,10 @@ public class MainActivity extends Activity implements View.OnClickListener {
 
     @Override
     public void onClick(View view) {
-        switch (view.getId()) {
-            case R.id.btnTakePhotoActivity:
-                startActivity(new Intent(this, SimpleActivity.class));
-                break;
-            case R.id.btnTakePhotoFragment:
-                startActivity(new Intent(this, SimpleFragmentActivity.class));
-                break;
-            default:
+        if (view.getId() == R.id.btnTakePhotoActivity) {
+            startActivity(new Intent(this, SimpleActivity.class));
+        } else if (view.getId() == R.id.btnTakePhotoFragment) {
+            startActivity(new Intent(this, SimpleFragmentActivity.class));
         }
     }
 }

@@ -4,13 +4,15 @@ import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Matrix;
-import android.media.ExifInterface;
+import androidx.exifinterface.media.ExifInterface;
 import android.net.Uri;
 
 import java.io.File;
-import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.IOException;
+
+import org.devio.takephoto.model.TException;
+import org.devio.takephoto.model.TExceptionType;
 
 /**
  * 图片旋转角度修正工具类
@@ -33,28 +35,42 @@ public class ImageRotateUtil {
     /**
      * 纠正照片的旋转角度
      *
-     * @param path
+     * @return The original URI when no rotation is needed, otherwise a new cache URI.
      */
-    public void correctImage(Context context, Uri path) {
-
+    public Uri correctImage(Context context, Uri path) throws TException {
         String imagePath = TUriParse.parseOwnUri(context, path);
-        int degree;
-        if ((degree = getBitmapDegree(imagePath)) != 0) {
-            Bitmap bitmap = BitmapFactory.decodeFile(imagePath);
-            if (bitmap == null) {
-                return;
-            }
-            Bitmap resultBitmap = rotateBitmapByDegree(bitmap, degree);
-            if (resultBitmap == null) {
-                return;
-            }
+        if (imagePath == null) throw new TException(TExceptionType.TYPE_URI_NULL);
+        File output = null;
+        Bitmap input = null;
+        Bitmap rotated = null;
+        boolean complete = false;
+        try {
+            int degree = getBitmapDegree(imagePath);
+            if (degree == 0) return path;
+            input = BitmapFactory.decodeFile(imagePath);
+            if (input == null) throw new IOException("Cannot decode image");
+            Matrix matrix = new Matrix();
+            matrix.postRotate(degree);
+            rotated = Bitmap.createBitmap(input, 0, 0, input.getWidth(), input.getHeight(), matrix, true);
+            output = PhotoFiles.createOutput(context.getCacheDir());
+            FileOutputStream stream = new FileOutputStream(output);
             try {
-                resultBitmap.compress(Bitmap.CompressFormat.JPEG, 100, new FileOutputStream(new File(imagePath)));
-            } catch (FileNotFoundException e) {
-                e.printStackTrace();
-            } catch (OutOfMemoryError e) {
-                e.printStackTrace();
+                if (!rotated.compress(Bitmap.CompressFormat.JPEG, 100, stream)) {
+                    throw new IOException("Rotation encoding failed");
+                }
+            } finally {
+                stream.close();
             }
+            if (output.length() == 0) throw new IOException("Empty rotated photo");
+            Uri result = TUriParse.getUriForFile(context, output);
+            complete = true;
+            return result;
+        } catch (IOException | RuntimeException | OutOfMemoryError e) {
+            throw new TException(TExceptionType.TYPE_WRITE_FAIL);
+        } finally {
+            if (!complete && output != null) output.delete();
+            if (rotated != null && rotated != input) rotated.recycle();
+            if (input != null) input.recycle();
         }
     }
 
@@ -86,32 +102,5 @@ public class ImageRotateUtil {
             e.printStackTrace();
         }
         return degree;
-    }
-
-    /**
-     * 将图片按照某个角度进行旋转
-     *
-     * @param bm     需要旋转的图片
-     * @param degree 旋转角度
-     * @return 旋转后的图片
-     */
-    private Bitmap rotateBitmapByDegree(Bitmap bm, int degree) {
-        Bitmap returnBm = null;
-
-        // 根据旋转角度，生成旋转矩阵
-        Matrix matrix = new Matrix();
-        matrix.postRotate(degree);
-        try {
-            // 将原始图片按照旋转矩阵进行旋转，并得到新的图片
-            returnBm = Bitmap.createBitmap(bm, 0, 0, bm.getWidth(), bm.getHeight(), matrix, true);
-        } catch (OutOfMemoryError e) {
-        }
-        if (returnBm == null) {
-            returnBm = bm;
-        }
-        if (bm != returnBm) {
-            bm.recycle();
-        }
-        return returnBm;
     }
 }

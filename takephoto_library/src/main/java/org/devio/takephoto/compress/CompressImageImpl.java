@@ -40,11 +40,12 @@ public class CompressImageImpl implements CompressImage {
     @Override
     public void compress() {
         if (images == null || images.isEmpty()) {
-            listener.onCompressFailed(images, " images is null");
+            listener.onCompressFailed(images, "No images to compress");
+            return;
         }
         for (TImage image : images) {
             if (image == null) {
-                listener.onCompressFailed(images, " There are pictures of compress  is null.");
+                listener.onCompressFailed(images, "Missing image");
                 return;
             }
         }
@@ -58,7 +59,7 @@ public class CompressImageImpl implements CompressImage {
         }
 
         File file = new File(image.getOriginalPath());
-        if (file == null || !file.exists() || !file.isFile()) {
+        if (!file.isFile()) {
             continueCompress(image, false);
             return;
         }
@@ -96,7 +97,7 @@ public class CompressImageImpl implements CompressImage {
 
         for (TImage image : images) {
             if (!image.isCompressed()) {
-                listener.onCompressFailed(images, image.getCompressPath() + " is compress failures");
+                listener.onCompressFailed(images, "Image compression failed");
                 return;
             }
         }

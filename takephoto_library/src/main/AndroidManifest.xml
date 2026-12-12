@@ -1,20 +1,31 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="org.devio.takephoto">
+    xmlns:tools="http://schemas.android.com/tools">
 
-    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
-    <uses-permission android:name="android.permission.CAMERA" />
+    <queries>
+        <intent><action android:name="android.media.action.IMAGE_CAPTURE" /></intent>
+        <intent>
+            <action android:name="com.android.camera.action.CROP" />
+            <data android:mimeType="image/*" />
+        </intent>
+    </queries>
 
-    <application android:allowBackup="true">
-        <activity android:name="com.soundcloud.android.crop.CropImageActivity" />
+    <application>
+        <!-- TakePhoto passes both URIs explicitly. No broad fallback provider is needed. -->
+        <provider android:name="com.canhub.cropper.CropFileProvider" tools:node="remove" />
+        <activity
+            android:name="com.canhub.cropper.CropImageActivity"
+            android:exported="false"
+            android:theme="@style/Theme.AppCompat.Light.DarkActionBar"
+            tools:replace="android:exported" />
         <provider
-            android:name="android.support.v4.content.FileProvider"
-            android:authorities="${applicationId}.fileprovider"
+            android:name="org.devio.takephoto.uitl.TakePhotoProvider"
+            android:authorities="${applicationId}.takephoto.fileprovider"
             android:grantUriPermissions="true"
             android:exported="false">
             <meta-data
                 android:name="android.support.FILE_PROVIDER_PATHS"
-                android:resource="@xml/file_paths" />
+                android:resource="@xml/takephoto_file_paths" />
         </provider>
     </application>
 </manifest>

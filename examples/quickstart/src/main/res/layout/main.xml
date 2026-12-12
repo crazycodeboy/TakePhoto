@@ -1,0 +1,57 @@
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="#F2F5F2" android:fitsSystemWindows="true" android:fillViewport="true">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:gravity="center_horizontal" android:orientation="vertical" android:padding="22dp">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:gravity="center_vertical" android:orientation="horizontal">
+            <ImageView android:layout_width="32dp" android:layout_height="32dp"
+                android:src="@drawable/logo" android:importantForAccessibility="no" />
+            <TextView android:layout_width="0dp" android:layout_height="wrap_content"
+                android:layout_weight="1" android:layout_marginStart="10dp" android:text="@string/app_name"
+                android:textStyle="bold" android:textSize="20sp" android:textColor="#102F2C" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/version" android:fontFamily="monospace" android:textColor="#416B62" android:textSize="13sp" />
+        </LinearLayout>
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="22dp" android:text="@string/title" android:textSize="27sp"
+            android:textStyle="bold" android:textColor="#102F2C" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="5dp" android:text="@string/subtitle" android:textSize="13sp" android:textColor="#496561" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" android:padding="12dp" android:layout_marginTop="18dp"
+            android:background="@drawable/panel">
+            <ImageView android:id="@+id/photo" android:layout_width="match_parent" android:layout_height="176dp"
+                android:background="#E0EEE9" android:contentDescription="@string/preview" android:scaleType="fitCenter" />
+            <TextView android:id="@+id/status" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="12dp" android:textSize="13sp" android:textColor="#006856" android:accessibilityLiveRegion="polite" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="15dp" android:orientation="horizontal" android:baselineAligned="false">
+                <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+                    android:orientation="vertical">
+                    <TextView android:text="@string/before" android:textColor="#526B66" android:textSize="13sp"
+                        android:layout_width="wrap_content" android:layout_height="wrap_content" />
+                    <TextView android:id="@+id/inputBytes" android:textColor="#102F2C" android:textStyle="bold" android:textSize="21sp"
+                        android:layout_width="match_parent" android:layout_height="wrap_content" />
+                </LinearLayout>
+                <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+                    android:orientation="vertical">
+                    <TextView android:text="@string/after" android:textColor="#526B66" android:textSize="13sp"
+                        android:layout_width="wrap_content" android:layout_height="wrap_content" />
+                    <TextView android:id="@+id/outputBytes" android:textColor="#006856" android:textStyle="bold" android:textSize="21sp"
+                        android:layout_width="match_parent" android:layout_height="wrap_content" />
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="14dp" android:orientation="horizontal">
+            <Button android:id="@+id/pick" android:layout_width="0dp" android:layout_weight="3" android:layout_height="56dp"
+                android:text="@string/pick" android:textAllCaps="false" android:background="@drawable/choose" android:layout_marginEnd="6dp" android:textColor="#FFFFFF" />
+            <Button android:id="@+id/camera" android:layout_width="0dp" android:layout_weight="2" android:layout_height="56dp"
+                android:text="@string/camera" android:textAllCaps="false" android:background="@drawable/camera" android:layout_marginStart="6dp" android:textColor="#164E42" />
+        </LinearLayout>
+        <Button android:id="@+id/example" style="?android:attr/borderlessButtonStyle"
+            android:layout_width="match_parent" android:layout_height="48dp"
+            android:text="@string/demo" android:textAllCaps="false" android:textColor="#006856" />
+    </LinearLayout>
+</ScrollView>

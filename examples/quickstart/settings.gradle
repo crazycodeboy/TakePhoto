@@ -1,0 +1,19 @@
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        exclusiveContent {
+            forRepository {
+                maven {
+                    // The downloadable example ships a Maven repository next to this file.
+                    // When building from the source tree, use :takephoto_library:releaseBundle first.
+                    url = uri(file('takephoto-repo').isDirectory()
+                        ? 'takephoto-repo' : '../../takephoto_library/build/repo')
+                }
+            }
+            filter { includeModule 'io.github.crazycodeboy', 'takephoto' }
+        }
+        google()
+        mavenCentral()
+    }
+}
+rootProject.name = 'TakePhotoQuickstart'

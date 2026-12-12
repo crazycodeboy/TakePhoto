@@ -1,27 +1,110 @@
 apply plugin: 'com.android.library'
+apply plugin: 'maven-publish'
+
+group = 'io.github.crazycodeboy'
+version = providers.gradleProperty('takePhotoVersion').get()
 
 android {
-    compileSdkVersion 27
-    buildToolsVersion '26.0.3'
-
+    namespace 'org.devio.takephoto'
+    compileSdk 36
     defaultConfig {
-        minSdkVersion 14
-        targetSdkVersion 27
-        versionCode 45
-        versionName "4.1.0"
+        minSdk 21
+        consumerProguardFiles 'consumer-rules.pro'
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
     }
-    buildTypes {
-        release {
-            minifyEnabled false
-            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
-        }
+    testOptions {
+        targetSdk = 35
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+    publishing {
+        singleVariant('release') { withSourcesJar() }
     }
 }
 
 dependencies {
-    compile fileTree(include: ['*.jar'], dir: 'libs')
-    compile 'com.soundcloud.android.crop:lib_crop:1.0.0'
-    compile 'com.darsh.multipleimageselect:multipleimageselect:1.0.5'
-    compile 'me.shaohui.advancedluban:library:1.3.2'
+    api 'androidx.fragment:fragment:1.8.5'
+    implementation 'androidx.activity:activity:1.9.3'
+    implementation 'androidx.appcompat:appcompat:1.7.0'
+    implementation 'androidx.exifinterface:exifinterface:1.3.7'
+    implementation 'com.vanniktech:android-image-cropper:4.7.0'
+    implementation 'io.github.lucksiege:compress:v3.11.3'
+
+    androidTestImplementation 'androidx.test:runner:1.5.2'
+    androidTestImplementation 'androidx.test:core:1.5.0'
+    androidTestImplementation 'androidx.test.ext:junit:1.1.5'
 }
-//apply from: "bintrayUpload.gradle"
+
+publishing {
+    publications {
+        release(MavenPublication) {
+            artifactId = 'takephoto'
+            afterEvaluate { from components.release }
+            pom {
+                name = 'TakePhoto'
+                description = 'AndroidX photo picker, camera, crop and compression for Android.'
+                url = 'https://github.com/crazycodeboy/TakePhoto'
+                licenses {
+                    license {
+                        name = 'Apache License, Version 2.0'
+                        url = 'https://www.apache.org/licenses/LICENSE-2.0.txt'
+                    }
+                }
+                developers {
+                    developer {
+                        id = 'crazycodeboy'
+                        name = 'CrazyCodeBoy'
+                        url = 'https://github.com/crazycodeboy'
+                    }
+                }
+                scm {
+                    connection = 'scm:git:https://github.com/crazycodeboy/TakePhoto.git'
+                    developerConnection = 'scm:git:ssh://git@github.com/crazycodeboy/TakePhoto.git'
+                    url = 'https://github.com/crazycodeboy/TakePhoto'
+                }
+            }
+        }
+    }
+    repositories {
+        maven {
+            name = 'bundle'
+            url = layout.buildDirectory.dir('repo')
+        }
+    }
+}
+
+tasks.register('releaseBundle', Zip) {
+    dependsOn 'publishReleasePublicationToBundleRepository'
+    archiveFileName = "takephoto-${project.version}-maven.zip"
+    destinationDirectory = layout.buildDirectory.dir('distributions')
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+    into('takephoto-repo') {
+        from(layout.buildDirectory.dir('repo')) {
+            include "io/github/crazycodeboy/takephoto/${project.version}/**"
+        }
+        from(rootProject.file('LICENSE'))
+    }
+}
+
+tasks.register('quickstartBundle', Zip) {
+    dependsOn 'releaseBundle'
+    archiveFileName = 'takephoto-' + project.version + '-quickstart.zip'
+    destinationDirectory = layout.buildDirectory.dir('distributions')
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+    into('TakePhotoQuickstart') {
+        from(rootProject.file('examples/quickstart')) {
+            include 'src/**', 'settings.gradle', 'build.gradle', 'gradle.properties', 'README.md'
+        }
+        from(rootProject.projectDir) {
+            include 'gradlew.bat', 'gradle/wrapper/*', 'LICENSE'
+        }
+        from(rootProject.file('gradlew')) {
+            filePermissions { unix('rwxr-xr-x') }
+        }
+        from(zipTree(tasks.named('releaseBundle').get().archiveFile.get().asFile))
+    }
+}

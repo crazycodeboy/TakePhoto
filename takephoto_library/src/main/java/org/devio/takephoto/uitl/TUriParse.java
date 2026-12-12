@@ -7,7 +7,7 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.os.Environment;
 import android.provider.MediaStore;
-import android.support.v4.content.FileProvider;
+import androidx.core.content.FileProvider;
 import android.text.TextUtils;
 import android.util.Log;
 
@@ -16,9 +16,8 @@ import org.devio.takephoto.model.TExceptionType;
 
 import java.io.File;
 import java.io.FileNotFoundException;
-import java.text.SimpleDateFormat;
-import java.util.Date;
-import java.util.Locale;
+import java.io.FileInputStream;
+import java.io.IOException;
 
 
 /**
@@ -28,6 +27,30 @@ import java.util.Locale;
  */
 public class TUriParse {
     private static final String TAG = IntentUtils.class.getName();
+
+    /** Legacy galleries can return a path outside the provider. Only share an app-owned copy. */
+    public static Uri cropInput(Context context, Uri source) throws IOException {
+        try {
+            return convertFileUriToFileProviderUri(context, source);
+        } catch (IllegalArgumentException outsideProvider) {
+            if (!ContentResolver.SCHEME_FILE.equals(source.getScheme())) throw outsideProvider;
+            File input = new File(source.getPath());
+            String extension = TImageFiles.getMimeTypeByFileName(input.getName());
+            if (!TImageFiles.checkMimeType(context, extension)) throw new IOException("Unsupported image");
+            File copy = File.createTempFile("crop-input-", extension, PhotoFiles.directory(context.getCacheDir()));
+            boolean complete = false;
+            try {
+                TImageFiles.inputStreamToFile(new FileInputStream(input), copy);
+                Uri result = getUriForFile(context, copy);
+                complete = true;
+                return result;
+            } catch (TException e) {
+                throw new IOException(e);
+            } finally {
+                if (!complete) copy.delete();
+            }
+        }
+    }
 
     /**
      * 将scheme为file的uri转成FileProvider 提供的content uri
@@ -54,12 +77,8 @@ public class TUriParse {
      * @return
      */
     public static Uri getTempUri(Context context) {
-        String timeStamp = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(new Date());
-        File file = new File(Environment.getExternalStorageDirectory(), "/images/" + timeStamp + ".jpg");
-        if (!file.getParentFile().exists()) {
-            file.getParentFile().mkdirs();
-        }
-        return getUriForFile(context, file);
+        File file = TFileUtils.createPhotoFile(context);
+        return file == null ? null : getUriForFile(context, file);
     }
 
     /**
@@ -107,13 +126,29 @@ public class TUriParse {
         if (uri == null) {
             return null;
         }
-        String path;
-        if (TextUtils.equals(uri.getAuthority(), TConstant.getFileProviderName(context))) {
-            path = new File(uri.getPath().replace("camera_photos/", "")).getAbsolutePath();
+        if (ContentResolver.SCHEME_FILE.equals(uri.getScheme())) return uri.getPath();
+        if (!TextUtils.equals(uri.getAuthority(), TConstant.getFileProviderName(context))) return null;
+        String path = uri.getPath();
+        if (path == null) return null;
+        File dir;
+        String suffix;
+        if (path.startsWith("/photos/") && context.getCacheDir() != null) {
+            dir = new File(context.getCacheDir(), "takephoto_cache");
+            suffix = path.substring("/photos/".length());
+        } else if (path.startsWith("/pictures/")) {
+            File pictures = context.getExternalFilesDir(Environment.DIRECTORY_PICTURES);
+            if (pictures == null) return null;
+            dir = new File(pictures, "TakePhoto");
+            suffix = path.substring("/pictures/".length());
         } else {
-            path = uri.getPath();
+            return null;
         }
-        return path;
+        try {
+            File file = new File(dir, suffix).getCanonicalFile();
+            return file.getPath().startsWith(dir.getCanonicalPath() + File.separator) ? file.getPath() : null;
+        } catch (IOException | SecurityException e) {
+            return null;
+        }
     }
 
     /**
@@ -151,17 +186,21 @@ public class TUriParse {
     public static File getFileWithUri(Uri uri, Activity activity) {
         String picturePath = null;
         String scheme = uri.getScheme();
-        if (ContentResolver.SCHEME_CONTENT.equals(scheme)) {
+        if (ContentResolver.SCHEME_CONTENT.equals(scheme)
+            && TextUtils.equals(uri.getAuthority(), TConstant.getFileProviderName(activity))) {
+            picturePath = parseOwnUri(activity, uri);
+        } else if (ContentResolver.SCHEME_CONTENT.equals(scheme)) {
             String[] filePathColumn = {MediaStore.Images.Media.DATA};
             Cursor cursor = activity.getContentResolver().query(uri, filePathColumn, null, null, null);//从系统表中查询指定Uri对应的照片
-            cursor.moveToFirst();
-            int columnIndex = cursor.getColumnIndex(filePathColumn[0]);
-            if (columnIndex >= 0) {
-                picturePath = cursor.getString(columnIndex);  //获取照片路径
-            } else if (TextUtils.equals(uri.getAuthority(), TConstant.getFileProviderName(activity))) {
-                picturePath = parseOwnUri(activity, uri);
+            if (cursor == null) return null;
+            try {
+                int columnIndex = cursor.getColumnIndex(filePathColumn[0]);
+                if (columnIndex >= 0 && cursor.moveToFirst()) {
+                    picturePath = cursor.getString(columnIndex);
+                }
+            } finally {
+                cursor.close();
             }
-            cursor.close();
         } else if (ContentResolver.SCHEME_FILE.equals(scheme)) {
             picturePath = uri.getPath();
         }

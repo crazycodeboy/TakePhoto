@@ -3,9 +3,10 @@ package org.devio.takephoto.permission;
 import android.Manifest;
 import android.app.Activity;
 import android.content.pm.PackageManager;
-import android.support.annotation.NonNull;
-import android.support.v4.app.ActivityCompat;
-import android.support.v4.content.ContextCompat;
+import android.content.pm.PackageInfo;
+import androidx.annotation.NonNull;
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
 import android.text.TextUtils;
 import android.widget.Toast;
 
@@ -15,7 +16,6 @@ import org.devio.takephoto.model.TContextWrap;
 import org.devio.takephoto.uitl.TConstant;
 
 import java.lang.reflect.Method;
-import java.util.ArrayList;
 
 /**
  * Created by penn on 16/9/22.
@@ -73,27 +73,28 @@ public class PermissionManager {
             return TPermissionType.NOT_NEED;
         }
 
-        boolean cameraGranted = true, storageGranted =
-            ContextCompat.checkSelfPermission(contextWrap.getActivity(), TPermission.STORAGE.stringValue())
-                == PackageManager.PERMISSION_GRANTED ? true : false;
-
-        if (TextUtils.equals(methodName, "onPickFromCapture") || TextUtils.equals(methodName, "onPickFromCaptureWithCrop")) {
-            cameraGranted = ContextCompat.checkSelfPermission(contextWrap.getActivity(), TPermission.CAMERA.stringValue())
-                == PackageManager.PERMISSION_GRANTED ? true : false;
+        if (!TextUtils.equals(methodName, "onPickFromCapture")
+            && !TextUtils.equals(methodName, "onPickFromCaptureWithCrop")) {
+            return TPermissionType.GRANTED;
         }
-
-        boolean granted = storageGranted && cameraGranted;
-        if (!granted) {
-            ArrayList<String> permissions = new ArrayList<>();
-            if (!storageGranted) {
-                permissions.add(TPermission.STORAGE.stringValue());
+        // Apps delegating to the system camera need no camera permission unless
+        // the host independently declares it (for example for a live preview).
+        Activity activity = contextWrap.getActivity();
+        try {
+            PackageInfo info = activity.getPackageManager().getPackageInfo(
+                activity.getPackageName(), PackageManager.GET_PERMISSIONS);
+            if (info.requestedPermissions == null ||
+                !java.util.Arrays.asList(info.requestedPermissions).contains(Manifest.permission.CAMERA)) {
+                return TPermissionType.GRANTED;
             }
-            if (!cameraGranted) {
-                permissions.add(TPermission.CAMERA.stringValue());
-            }
-            requestPermission(contextWrap, permissions.toArray(new String[permissions.size()]));
+        } catch (PackageManager.NameNotFoundException ignored) {
+            return TPermissionType.NOT_NEED;
         }
-        return granted ? TPermissionType.GRANTED : TPermissionType.WAIT;
+        if (ContextCompat.checkSelfPermission(activity, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            return TPermissionType.GRANTED;
+        }
+        requestPermission(contextWrap, new String[]{Manifest.permission.CAMERA});
+        return TPermissionType.WAIT;
     }
 
     public static void requestPermission(@NonNull TContextWrap contextWrap, @NonNull String[] permissions) {
@@ -106,6 +107,7 @@ public class PermissionManager {
 
     public static TPermissionType onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         if (requestCode == TConstant.PERMISSION_REQUEST_TAKE_PHOTO) {
+            if (permissions.length == 0 || grantResults.length != permissions.length) return TPermissionType.DENIED;
             boolean cameraGranted = true, storageGranted = true;
             for (int i = 0, j = permissions.length; i < j; i++) {
                 if (grantResults[i] != PackageManager.PERMISSION_GRANTED) {
