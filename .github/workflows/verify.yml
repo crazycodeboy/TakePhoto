@@ -1,0 +1,41 @@
+name: Verify TakePhoto
+
+on:
+  push:
+    branches: [master, maintenance/crop-safety-build]
+  pull_request:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Check gallery safety against both 4.x baselines
+        run: node tests/photo-safety/run.mjs --compare
+      - name: Install Android SDK components
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;35.0.0"'
+      - name: Build the library, sample, device tests and distribution ZIPs
+        run: |
+          ./gradlew --no-daemon :takephoto_library:quickstartBundle :simple:assembleDebug \
+            :takephoto_library:assembleDebugAndroidTest :takephoto_library:lintDebug :simple:lintDebug
+      - name: Compile the standalone ZIP and shrink a release build
+        run: |
+          unzip -q takephoto_library/build/distributions/*-quickstart.zip -d "$RUNNER_TEMP/standalone"
+          cd "$RUNNER_TEMP/standalone/TakePhotoQuickstart"
+          ./gradlew --no-daemon assembleDebug assembleRelease lintDebug

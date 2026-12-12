@@ -35,7 +35,6 @@ public final class SystemPicker {
     }
 
     public static Intent create(Context context, int limit, boolean document) {
-        if (Build.VERSION.SDK_INT < 29) throw new IllegalStateException("System picker requires API 29+");
         if (document) {
             return new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*");
         }
@@ -47,7 +46,6 @@ public final class SystemPicker {
     }
 
     public static void read(Context context, Intent data, int limit, Listener listener) {
-        if (Build.VERSION.SDK_INT < 29) throw new IllegalStateException("System picker requires API 29+");
         List<Uri> items = new PickMultipleVisualMedia().parseResult(Activity.RESULT_OK, data);
         // ACTION_OPEN_DOCUMENT can ignore the requested maximum.
         if (items.isEmpty() || items.size() > limit) {

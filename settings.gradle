@@ -3,20 +3,6 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
-        // Three historical AARs only. No plugin or other dependency may use this mirror.
-        exclusiveContent {
-            forRepository {
-                maven {
-                    name = 'TakePhotoLegacy'
-                    url = uri('https://maven.aliyun.com/repository/jcenter/')
-                }
-            }
-            filter {
-                includeVersion 'com.soundcloud.android.crop', 'lib_crop', '1.0.0'
-                includeVersion 'com.darsh.multipleimageselect', 'multipleimageselect', '1.0.5'
-                includeVersion 'me.shaohui.advancedluban', 'library', '1.3.2'
-            }
-        }
     }
 }
 

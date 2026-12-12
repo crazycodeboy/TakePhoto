@@ -8,8 +8,8 @@ android {
         applicationId 'org.devio.simple'
         minSdk 21
         targetSdk 35
-        versionCode 1
-        versionName '1.0'
+        versionCode 50
+        versionName providers.gradleProperty('takePhotoVersion').get()
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_1_8
@@ -19,6 +19,6 @@ android {
 
 dependencies {
     implementation project(':takephoto_library')
-    implementation 'androidx.appcompat:appcompat:1.6.1'
+    implementation 'androidx.appcompat:appcompat:1.7.0'
     implementation 'com.github.bumptech.glide:glide:4.16.0'
 }

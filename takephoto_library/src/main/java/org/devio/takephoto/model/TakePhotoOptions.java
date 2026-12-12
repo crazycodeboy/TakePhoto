@@ -12,7 +12,7 @@ import java.io.Serializable;
  */
 public class TakePhotoOptions implements Serializable {
     /**
-     * 是否使用TakePhoto自带的相册进行图片选择，默认不使用，但选择多张图片会使用
+     * 保留旧配置字段用于兼容。所有版本均通过系统选择器选图。
      */
     private boolean withOwnGallery;
     /**
@@ -23,10 +23,14 @@ public class TakePhotoOptions implements Serializable {
     private TakePhotoOptions() {
     }
 
+    /** @deprecated All supported devices now use the system picker. */
+    @Deprecated
     public boolean isWithOwnGallery() {
         return withOwnGallery;
     }
 
+    /** @deprecated All supported devices now use the system picker. */
+    @Deprecated
     public void setWithOwnGallery(boolean withOwnGallery) {
         this.withOwnGallery = withOwnGallery;
     }
@@ -46,6 +50,8 @@ public class TakePhotoOptions implements Serializable {
             this.options = new TakePhotoOptions();
         }
 
+        /** @deprecated All supported devices now use the system picker. */
+        @Deprecated
         public Builder setWithOwnGallery(boolean withOwnGallery) {
             options.setWithOwnGallery(withOwnGallery);
             return this;

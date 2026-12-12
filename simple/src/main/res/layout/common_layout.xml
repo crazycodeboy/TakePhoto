@@ -351,45 +351,11 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical">
 
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="使用TakePhoto自带相册：" />
-
-                    <RadioGroup
-                        android:id="@+id/rgPickTool"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:orientation="horizontal">
-
-                        <RadioButton
-                            android:id="@+id/rbPickWithOwn"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_gravity="center_horizontal"
-                            android:checked="true"
-                            android:text="是" />
-
-                        <RadioButton
-                            android:id="@+id/rbPickWithOther"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="否" />
-                    </RadioGroup>
-                </LinearLayout>
-
                 <TextView
                     android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:text="提示：选择多张图片时会自动切换到TakePhoto自带相册"
-                    android:textColor="#FF0000"
-                    android:textSize="12sp" />
+                    android:layout_height="wrap_content"
+                    android:text="通过系统选择照片，无需相册读写权限。多选时使用系统图片选择器。"
+                    android:textSize="13sp" />
 
                 <LinearLayout
                     android:layout_width="match_parent"

@@ -1,118 +1,96 @@
 package org.devio.takephoto.compress;
 
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.os.Handler;
+import android.os.Looper;
 
 import org.devio.takephoto.model.LubanOptions;
 import org.devio.takephoto.model.TImage;
+import org.devio.takephoto.uitl.TFileUtils;
 
 import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
-import me.shaohui.advancedluban.Luban;
-import me.shaohui.advancedluban.OnCompressListener;
-import me.shaohui.advancedluban.OnMultiCompressListener;
+import top.zibin.luban.Luban;
 
-/**
- * 压缩照片,采用luban
- * Author: crazycodeboy
- * Date: 2016/11/5 0007 20:10
- * Version:4.0.0
- * 技术博文：http://www.devio.org/
- * GitHub:https://github.com/crazycodeboy
- * Email:crazycodeboy@gmail.com
- */
+/** Luban adapter. Publish a batch only after all destinations are independently readable. */
 public class CompressWithLuBan implements CompressImage {
-    private ArrayList<TImage> images;
-    private CompressListener listener;
-    private Context context;
-    private LubanOptions options;
-    private ArrayList<File> files = new ArrayList<>();
+    private final ArrayList<TImage> images;
+    private final CompressListener listener;
+    private final Context context;
+    private final int width, height, maxBytes;
+    private final CompressImageUtil encoder;
+    private final Handler main = new Handler(Looper.getMainLooper());
 
     public CompressWithLuBan(Context context, CompressConfig config, ArrayList<TImage> images, CompressListener listener) {
-        options = config.getLubanOptions();
+        LubanOptions options = config.getLubanOptions();
         this.images = images;
         this.listener = listener;
-        this.context = context;
+        this.context = context.getApplicationContext();
+        width = options.getMaxWidth();
+        height = options.getMaxHeight();
+        maxBytes = options.getMaxSize();
+        encoder = new CompressImageUtil(this.context, new CompressConfig.Builder()
+            .setMaxSize(maxBytes > 0 ? maxBytes : Integer.MAX_VALUE).create());
     }
 
-    @Override
-    public void compress() {
-        if (images == null || images.isEmpty()) {
-            listener.onCompressFailed(images, " images is null");
-            return;
-        }
-        for (TImage image : images) {
-            if (image == null) {
-                listener.onCompressFailed(images, " There are pictures of compress  is null.");
+    @Override public void compress() {
+        new Thread(() -> {
+            ArrayList<File> files = new ArrayList<>();
+            try {
+                if (images == null || images.isEmpty()) throw new IOException("No photos");
+                for (TImage image : images) {
+                    if (image == null || image.getOriginalPath() == null) throw new IOException("Missing photo");
+                    File input = new File(image.getOriginalPath());
+                    if (!input.isFile() || input.length() == 0) throw new IOException("Empty photo");
+                    File target = TFileUtils.createPhotoFile(context);
+                    if (target == null) throw new IOException("Photo cache unavailable");
+                    files.add(target);
+                    List<File> results = Luban.with(context).load(input).ignoreBy(0)
+                        .setTargetDir(target.getParent()).setRenameListener(path -> target.getName()).get();
+                    if (results.size() != 1 || !target.getCanonicalFile().equals(results.get(0).getCanonicalFile())) {
+                        throw new IOException("Unexpected Luban output");
+                    }
+                    applyLimits(target);
+                }
+            } catch (IOException | RuntimeException | OutOfMemoryError error) {
+                for (File file : files) file.delete();
+                main.post(() -> listener.onCompressFailed(images, "Luban compression failed"));
                 return;
             }
-            files.add(new File(image.getOriginalPath()));
-        }
-        if (images.size() == 1) {
-            compressOne();
-        } else {
-            compressMulti();
-        }
-    }
-
-    private void compressOne() {
-        Luban.compress(context, files.get(0))
-            .putGear(Luban.CUSTOM_GEAR)
-            .setMaxHeight(options.getMaxHeight())
-            .setMaxWidth(options.getMaxWidth())
-            .setMaxSize(options.getMaxSize() / 1000)
-            .launch(new OnCompressListener() {
-                @Override
-                public void onStart() {
-
+            main.post(() -> {
+                for (int i = 0; i < images.size(); i++) {
+                    images.get(i).setCompressPath(files.get(i).getPath());
+                    images.get(i).setCompressed(true);
                 }
-
-                @Override
-                public void onSuccess(File file) {
-                    TImage image = images.get(0);
-                    image.setCompressPath(file.getPath());
-                    image.setCompressed(true);
-                    listener.onCompressSuccess(images);
-                }
-
-                @Override
-                public void onError(Throwable e) {
-                    listener.onCompressFailed(images, e.getMessage() + " is compress failures");
-                }
+                listener.onCompressSuccess(images);
             });
+        }, "TakePhoto-Luban").start();
     }
 
-    private void compressMulti() {
-        Luban.compress(context, files)
-            .putGear(Luban.CUSTOM_GEAR)
-            .setMaxSize(options.getMaxSize() / 1000)                // limit the final image size（unit：Kb）
-            .setMaxHeight(options.getMaxHeight())             // limit image height
-            .setMaxWidth(options.getMaxWidth())
-            .launch(new OnMultiCompressListener() {
-                @Override
-                public void onStart() {
-
-                }
-
-                @Override
-                public void onSuccess(List<File> fileList) {
-                    handleCompressCallBack(fileList);
-                }
-
-                @Override
-                public void onError(Throwable e) {
-                    listener.onCompressFailed(images, e.getMessage() + " is compress failures");
-                }
-            });
-    }
-
-    private void handleCompressCallBack(List<File> files) {
-        for (int i = 0, j = images.size(); i < j; i++) {
-            TImage image = images.get(i);
-            image.setCompressed(true);
-            image.setCompressPath(files.get(i).getPath());
+    private void applyLimits(File target) throws IOException {
+        BitmapFactory.Options bounds = new BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        BitmapFactory.decodeFile(target.getPath(), bounds);
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw new IOException("Invalid photo");
+        double scale = 1.0;
+        if (width > 0) scale = Math.min(scale, (double) width / bounds.outWidth);
+        if (height > 0) scale = Math.min(scale, (double) height / bounds.outHeight);
+        if (scale >= 1 && (maxBytes <= 0 || target.length() <= maxBytes)) return;
+        Bitmap photo = BitmapFactory.decodeFile(target.getPath());
+        if (photo == null) throw new IOException("Cannot read Luban output");
+        Bitmap scaled = null;
+        try {
+            scaled = Bitmap.createScaledBitmap(photo, Math.max(1, (int) (bounds.outWidth * scale)),
+                Math.max(1, (int) (bounds.outHeight * scale)), true);
+            encoder.writeJpeg(scaled, target);
+        } finally {
+            if (scaled != null && scaled != photo) scaled.recycle();
+            photo.recycle();
         }
-        listener.onCompressSuccess(images);
     }
 }

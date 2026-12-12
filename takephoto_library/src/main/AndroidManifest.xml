@@ -1,10 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
-
-    <!-- The legacy gallery also declares READ. Cap both permissions in the merged app. -->
-    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
-    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
-    <uses-permission android:name="android.permission.CAMERA" />
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <queries>
         <intent><action android:name="android.media.action.IMAGE_CAPTURE" /></intent>
@@ -15,17 +11,21 @@
     </queries>
 
     <application>
-        <activity android:name="com.darsh.multipleimageselect.activities.AlbumSelectActivity" android:exported="false" />
-        <activity android:name="com.darsh.multipleimageselect.activities.ImageSelectActivity" android:exported="false" />
-        <activity android:name="com.soundcloud.android.crop.CropImageActivity" />
+        <!-- TakePhoto passes both URIs explicitly. No broad fallback provider is needed. -->
+        <provider android:name="com.canhub.cropper.CropFileProvider" tools:node="remove" />
+        <activity
+            android:name="com.canhub.cropper.CropImageActivity"
+            android:exported="false"
+            android:theme="@style/Theme.AppCompat.Light.DarkActionBar"
+            tools:replace="android:exported" />
         <provider
-            android:name="androidx.core.content.FileProvider"
-            android:authorities="${applicationId}.fileprovider"
+            android:name="org.devio.takephoto.uitl.TakePhotoProvider"
+            android:authorities="${applicationId}.takephoto.fileprovider"
             android:grantUriPermissions="true"
             android:exported="false">
             <meta-data
                 android:name="android.support.FILE_PROVIDER_PATHS"
-                android:resource="@xml/file_paths" />
+                android:resource="@xml/takephoto_file_paths" />
         </provider>
     </application>
 </manifest>

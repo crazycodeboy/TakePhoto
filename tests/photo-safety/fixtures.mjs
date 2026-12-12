@@ -17,8 +17,8 @@ export function writeFixtures(out, pkgName, legacy) {
     public static final int RESULT_OK=-1,RESULT_CANCELED=0;
     public boolean isFinishing(){return false;}
     public boolean isDestroyed(){return false;}
-    public android.content.Intent launched;
-    public void startActivityForResult(android.content.Intent i,int n){launched=i;}
+    public android.content.Intent launched; public int launchedCode;
+    public void startActivityForResult(android.content.Intent i,int n){launched=i;launchedCode=n;}
     public android.content.pm.PackageManager getPackageManager(){return new android.content.pm.PackageManager();}}`);
     a('app.ProgressDialog',`public class ProgressDialog {
     public ProgressDialog(Activity a){}
@@ -134,13 +134,20 @@ export function writeFixtures(out, pkgName, legacy) {
     t('uitl.SystemPicker',`public class SystemPicker {
     public static final int REQUEST=1009;
     public interface Listener { void ready(java.util.ArrayList<java.io.File> files); }
-    public static android.content.Intent create(Object... args){throw new UnsupportedOperationException();}
-    public static void read(Object a,Object b,int limit, Listener callback){throw new UnsupportedOperationException();}
+    public static android.content.Intent create(Object... args){return new android.content.Intent();}
+    public static void read(Object a,android.content.Intent result,int limit, Listener callback){
+        var files=new java.util.ArrayList<java.io.File>();
+        if(result.items!=null)for(Object item:result.items){
+            files.add(new java.io.File(((com.darsh.multipleimageselect.models.Image)item).path));
+        }
+        callback.ready(files);
+    }
     }`);
     t('uitl.ImageRotateUtil',`public class ImageRotateUtil {
     public static ImageRotateUtil of(){return new ImageRotateUtil();}
     public android.net.Uri correctImage(Object...args){throw new UnsupportedOperationException();}}`);
     t('uitl.IntentUtils',`import android.content.Intent; public class IntentUtils {
+    public static Intent getBuiltInCropIntent(Object a,android.net.Uri i,android.net.Uri o,Object c){return getCropIntentWithOtherApp(i,o,c);}
     public static boolean grantCropOutput(Object...args){return true;}
     public static void revokeCropOutput(Object...args){}
     public static Intent getCropIntentWithOtherApp(android.net.Uri input,android.net.Uri output,Object options){

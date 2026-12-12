@@ -15,12 +15,4 @@
     <string name="tip_permission_storage">没有使用SD卡的权限，请在权限管理中开启</string>
     <string name="tip_permission_camera_storage">没有使用相机和SD卡的权限，请在权限管理中开启</string>
 
-    <!--custom multipleimageselect -->
-    <string name="album_view">选择图片</string>
-    <string name="image_view">单击选择</string>
-
-    <string name="add">确定</string>
-    <string name="selected">已选</string>
-    <string name="limit_exceeded">最多能选 %d 张</string>
-
 </resources>

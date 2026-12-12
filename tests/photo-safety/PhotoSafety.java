@@ -91,8 +91,15 @@ public class PhotoSafety {
             return event;
         }
 
-        Event camera(Path input, int resultCode) throws InterruptedException {
+        void startCamera(Path input) throws IOException {
+            byte[] capture = Files.readAllBytes(input);
+            Files.write(input, new byte[0]);
             api.onPickFromCapture(Uri.fromFile(input.toFile()));
+            Files.write(input, capture);
+        }
+
+        Event camera(Path input, int resultCode) throws InterruptedException, IOException {
+            startCamera(input);
             api.onActivityResult(RC_PICK_PICTURE_FROM_CAPTURE, resultCode, null);
             return await();
         }
@@ -103,7 +110,7 @@ public class PhotoSafety {
             var images = new ArrayList<Image>();
             for (Path path : paths) images.add(new Image(path.toString()));
             result.items = images;
-            api.onActivityResult(RC_PICK_MULTIPLE, Activity.RESULT_OK, result);
+            api.onActivityResult(activity.launchedCode, Activity.RESULT_OK, result);
             return await();
         }
     }
@@ -195,7 +202,9 @@ public class PhotoSafety {
                     RC_PICK_PICTURE_FROM_GALLERY_ORIGINAL, RC_PICK_PICTURE_FROM_CAPTURE}) {
                 var missing = new Host();
                 missing.compress(false, LIMIT);
-                missing.api.onActivityResult(code, Activity.RESULT_OK, null);
+                if (code == RC_PICK_MULTIPLE) missing.api.onPickMultiple(4);
+                missing.api.onActivityResult(code == RC_PICK_MULTIPLE ? missing.activity.launchedCode : code,
+                    Activity.RESULT_OK, null);
                 handled &= missing.await().failed();
             }
         } catch (NullPointerException | IndexOutOfBoundsException oldBehavior) {
@@ -204,7 +213,7 @@ public class PhotoSafety {
         check("Empty or missing image returns one failure", handled);
 
         var first = new Host();
-        first.api.onPickFromCapture(Uri.fromFile(jpeg("restored.jpg", 8).toFile()));
+        first.startCamera(jpeg("restored.jpg", 8));
         Bundle saved = new Bundle();
         first.api.onSaveInstanceState(saved);
         var restored = new Host();

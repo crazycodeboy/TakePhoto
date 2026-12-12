@@ -1,0 +1,15 @@
+<resources>
+    <string name="title">Prepare a photo</string>
+    <string name="subtitle">JPEG · up to 64 KiB · processed on this device</string>
+    <string name="preview">Photo preview</string>
+    <string name="before">Input</string>
+    <string name="after">JPEG output</string>
+    <string name="pick">Choose photo</string>
+    <string name="camera">Camera</string>
+    <string name="demo">Run the example again</string>
+    <string name="working">Preparing a local copy…</string>
+    <string name="failed">No usable photo within the limit. Try another image.</string>
+    <string name="cancel">Cancelled. Your last result is still here.</string>
+    <string name="sample">Sample illustration · %1$d × %2$d px</string>
+    <string name="ready">JPEG ready · %1$d × %2$d px</string>
+</resources>

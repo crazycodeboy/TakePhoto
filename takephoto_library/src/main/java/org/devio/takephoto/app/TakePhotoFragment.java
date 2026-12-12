@@ -65,12 +65,12 @@ public class TakePhotoFragment extends Fragment implements TakePhoto.TakeResultL
 
     @Override
     public void takeSuccess(TResult result) {
-        Log.i(TAG, "takeSuccess：" + result.getImage().getCompressPath());
+        Log.i(TAG, "takeSuccess");
     }
 
     @Override
     public void takeFail(TResult result, String msg) {
-        Log.i(TAG, "takeFail:" + msg);
+        Log.i(TAG, "takeFail");
     }
 
     @Override

@@ -17,12 +17,13 @@ import org.devio.takephoto.app.TakePhoto;
 import org.devio.takephoto.app.TakePhotoImpl;
 import org.devio.takephoto.compress.CompressConfig;
 import org.devio.takephoto.model.CropOptions;
+import org.devio.takephoto.model.LubanOptions;
+import org.devio.takephoto.model.TImage;
 import org.devio.takephoto.model.TResult;
 import org.devio.takephoto.model.TakePhotoOptions;
 import org.devio.takephoto.uitl.TConstant;
 import org.devio.takephoto.uitl.SystemPicker;
 import org.devio.takephoto.uitl.TUriParse;
-import androidx.test.filters.SdkSuppress;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -114,6 +115,26 @@ public class ImageFlowTest {
         assertNull("duplicate callback", host.callbacks.poll(150, TimeUnit.MILLISECONDS));
     }
 
+    // Deliver the synthetic JPEG only after the camera receives an empty destination.
+    private void startCamera(Host activity, File file) {
+        File pending = new File(file.getPath() + ".pending");
+        assertTrue(file.renameTo(pending));
+        try {
+            activity.api.onPickFromCapture(Uri.fromFile(file));
+            assertEquals(TConstant.RC_PICK_PICTURE_FROM_CAPTURE, activity.code);
+        } finally {
+            assertTrue(pending.renameTo(file));
+        }
+    }
+
+    @Test public void refusesToHandAnExistingPhotoToTheCamera() throws Exception {
+        byte[] before = digest(source);
+        scenario.onActivity(a -> a.api.onPickFromCapture(Uri.fromFile(source)));
+        expect("fail");
+        assertNull(host.output);
+        assertArrayEquals(before, digest(source));
+    }
+
     private Uri startCrop(boolean compress) {
         scenario.onActivity(a -> {
             if (compress) a.api.onEnableCompress(CompressConfig.ofDefaultConfig(), false);
@@ -169,7 +190,7 @@ public class ImageFlowTest {
         }
         assertEquals(0, target.length());
         scenario.onActivity(a -> {
-            a.api.onPickFromCapture(Uri.fromFile(target));
+            startCamera(a, target);
             assertEquals(TConstant.RC_PICK_PICTURE_FROM_CAPTURE, a.code);
             a.api.onActivityResult(a.code, Activity.RESULT_OK, null);
         });
@@ -225,7 +246,7 @@ public class ImageFlowTest {
         byte[] before = digest(source);
         scenario.onActivity(a -> {
             a.api.setTakePhotoOptions(new TakePhotoOptions.Builder().setCorrectImage(true).create());
-            a.api.onPickFromCapture(Uri.fromFile(source));
+            startCamera(a, source);
             assertEquals(TConstant.RC_PICK_PICTURE_FROM_CAPTURE, a.code);
             a.api.onActivityResult(a.code, Activity.RESULT_OK, null);
         });
@@ -243,7 +264,7 @@ public class ImageFlowTest {
         byte[] before = digest(source);
         scenario.onActivity(a -> {
             a.api.onEnableCompress(CompressConfig.ofDefaultConfig(), false);
-            a.api.onPickFromCapture(Uri.fromFile(source));
+            startCamera(a, source);
             a.api.onActivityResult(a.code, Activity.RESULT_OK, null);
         });
         expect("ok");
@@ -254,7 +275,7 @@ public class ImageFlowTest {
         output.delete();
     }
 
-    @Test @SdkSuppress(minSdkVersion = 29)
+    @Test
     public void systemSelectionMakesSeparateCopiesInOrder() throws Exception {
         byte[] first = digest(source), second = digest(target);
         Uri red = TUriParse.getUriForFile(host, source);
@@ -282,7 +303,7 @@ public class ImageFlowTest {
         b.delete();
     }
 
-    @Test @SdkSuppress(minSdkVersion = 29)
+    @Test
     public void documentFallbackCannotExceedSelectionLimit() throws Exception {
         ClipData data = ClipData.newRawUri("photo", TUriParse.getUriForFile(host, source));
         data.addItem(new ClipData.Item(TUriParse.getUriForFile(host, target)));
@@ -294,5 +315,122 @@ public class ImageFlowTest {
         });
         expect("fail");
         assertNull(host.result);
+    }
+
+    @Test public void builtInCompressionRespectsNonPowerOfTwoLimits() throws Exception {
+        byte[] before = digest(source);
+        scenario.onActivity(a -> {
+            a.api.onEnableCompress(new CompressConfig.Builder().setMaxPixel(30).create(), false);
+            startCamera(a, source);
+            a.api.onActivityResult(a.code, Activity.RESULT_OK, null);
+        });
+        expect("ok");
+        File out = new File(host.result.getImage().getCompressPath());
+        try {
+            Bitmap image = BitmapFactory.decodeFile(out.getPath());
+            assertNotNull(image);
+            assertTrue(image.getWidth() <= 30 && image.getHeight() <= 30);
+            assertArrayEquals(before, digest(source));
+        } finally {
+            out.delete();
+        }
+    }
+
+    @Test public void lubanCompressesTheCompletedCrop() throws Exception {
+        byte[] before = digest(source);
+        scenario.onActivity(a -> a.api.onEnableCompress(CompressConfig.ofLuban(new LubanOptions.Builder()
+            .setMaxWidth(32).setMaxHeight(24).setMaxSize(8192).create()), false));
+        writePhoto(startCrop(false), Color.GREEN);
+        scenario.onActivity(a -> a.api.onActivityResult(a.code, Activity.RESULT_OK, null));
+        expect("ok");
+        assertTrue(host.result.getImage().isCropped());
+        assertTrue(host.result.getImage().isCompressed());
+        File out = new File(host.result.getImage().getCompressPath());
+        try {
+            Bitmap image = BitmapFactory.decodeFile(out.getPath());
+            assertNotNull(image);
+            assertTrue(Color.green(image.getPixel(1, 1)) > 200);
+            assertTrue(image.getWidth() <= 32 && image.getHeight() <= 24);
+            assertTrue(out.length() > 0 && out.length() <= 8192);
+            assertNotEquals(target.getCanonicalPath(), out.getCanonicalPath());
+            assertArrayEquals(before, digest(source));
+        } finally {
+            out.delete();
+        }
+    }
+
+    @Test public void lubanMakesBoundedIndependentCopies() throws Exception {
+        byte[] before = digest(source);
+        scenario.onActivity(a -> {
+            a.api.onEnableCompress(CompressConfig.ofLuban(new LubanOptions.Builder()
+                .setMaxWidth(32).setMaxHeight(24).setMaxSize(8192).create()), false);
+            startCamera(a, source);
+            a.api.onActivityResult(a.code, Activity.RESULT_OK, null);
+        });
+        expect("ok");
+        File out = new File(host.result.getImage().getCompressPath());
+        try {
+            assertNotEquals(source.getCanonicalFile(), out.getCanonicalFile());
+            assertTrue(out.length() > 0 && out.length() <= 8192);
+            Bitmap image = BitmapFactory.decodeFile(out.getPath());
+            assertNotNull(image);
+            assertTrue(image.getWidth() <= 32 && image.getHeight() <= 24);
+            assertArrayEquals(before, digest(source));
+        } finally {
+            out.delete();
+        }
+    }
+
+    @Test public void lubanImpossibleLimitDoesNotDeleteInput() throws Exception {
+        byte[] before = digest(source);
+        scenario.onActivity(a -> {
+            CompressConfig config = CompressConfig.ofLuban(new LubanOptions.Builder().setMaxSize(1).create());
+            config.enableReserveRaw(false);
+            a.api.onEnableCompress(config, false);
+            startCamera(a, source);
+            a.api.onActivityResult(a.code, Activity.RESULT_OK, null);
+        });
+        expect("fail");
+        assertArrayEquals(before, digest(source));
+    }
+
+    @Test public void singlePickerKeepsOnlyTheSelectedContent() throws Exception {
+        Uri red = TUriParse.getUriForFile(host, source);
+        scenario.onActivity(a -> {
+            a.api.onPickFromGallery();
+            assertEquals(SystemPicker.REQUEST, a.code);
+            a.api.onActivityResult(a.code, Activity.RESULT_OK, new Intent().setData(red));
+        });
+        expect("ok");
+        TImage image = host.result.getImage();
+        File copy = new File(image.getOriginalPath());
+        assertNotEquals(source.getCanonicalFile(), copy.getCanonicalFile());
+        assertEquals(TImage.FromType.OTHER, image.getFromType());
+        assertArrayEquals(digest(source), digest(copy));
+        copy.delete();
+    }
+
+    @Test public void cancelledPickerCannotReuseAPreviousCameraResult() throws Exception {
+        byte[] before = digest(source);
+        scenario.onActivity(a -> {
+            startCamera(a, target);
+            a.api.onActivityResult(a.code, Activity.RESULT_CANCELED, null);
+        });
+        expect("cancel");
+        scenario.onActivity(a -> {
+            a.api.onEnableCompress(new CompressConfig.Builder().enableReserveRaw(false).create(), false);
+            a.api.onPickMultiple(2);
+            a.api.onActivityResult(a.code, Activity.RESULT_OK,
+                new Intent().setData(TUriParse.getUriForFile(a, source)));
+        });
+        expect("ok");
+        TImage image = host.result.getImage();
+        assertEquals(TImage.FromType.OTHER, image.getFromType());
+        assertArrayEquals(before, digest(source));
+        File workingCopy = new File(image.getOriginalPath());
+        assertTrue(workingCopy.isFile());
+        assertNotEquals(source.getCanonicalFile(), workingCopy.getCanonicalFile());
+        workingCopy.delete();
+        new File(image.getCompressPath()).delete();
     }
 }

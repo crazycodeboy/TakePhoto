@@ -48,7 +48,7 @@ public class CompressImageUtil {
                     }
                     writeJpeg(bitmap, output);
                     success = true;
-                } catch (IOException | RuntimeException e) {
+                } catch (IOException | RuntimeException | OutOfMemoryError e) {
                     // Do not expose a partially written image to callers.
                     if (output != null) {
                         try {
@@ -67,7 +67,7 @@ public class CompressImageUtil {
         }).start();
     }
 
-    private void writeJpeg(Bitmap bitmap, File output) throws IOException {
+    void writeJpeg(Bitmap bitmap, File output) throws IOException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         int quality = 100;
         while (true) {
@@ -96,26 +96,24 @@ public class CompressImageUtil {
     }
 
     private Bitmap decodeSampled(String imgPath) {
-        BitmapFactory.Options newOpts = new BitmapFactory.Options();
-        newOpts.inJustDecodeBounds = true;//只读边,不读内容
-        BitmapFactory.decodeFile(imgPath, newOpts);
-        newOpts.inJustDecodeBounds = false;
-        int width = newOpts.outWidth;
-        int height = newOpts.outHeight;
-        float maxSize = config.getMaxPixel();
-        int be = 1;
-        if (width >= height && width > maxSize) {//缩放比,用高或者宽其中较大的一个数据进行计算
-            be = (int) (newOpts.outWidth / maxSize);
-            be++;
-        } else if (width < height && height > maxSize) {
-            be = (int) (newOpts.outHeight / maxSize);
-            be++;
+        BitmapFactory.Options options = new BitmapFactory.Options();
+        options.inJustDecodeBounds = true;
+        BitmapFactory.decodeFile(imgPath, options);
+        int limit = config.getMaxPixel();
+        if (limit <= 0 || options.outWidth <= 0 || options.outHeight <= 0) return null;
+
+        // Some Android decoders round a non-power-of-two sample down. A requested
+        // sample of 3 can therefore return a bitmap twice as large as expected.
+        int longest = Math.max(options.outWidth, options.outHeight);
+        int sample = 1;
+        while ((long) limit * sample < longest) {
+            if (sample > Integer.MAX_VALUE / 2) return null;
+            sample *= 2;
         }
-        newOpts.inSampleSize = be;//设置采样率
-        newOpts.inPreferredConfig = Config.ARGB_8888;//该模式是默认的,可不设
-        newOpts.inPurgeable = true;// 同时设置才会有效
-        newOpts.inInputShareable = true;//。当系统内存不够时候图片自动被回收
-        return BitmapFactory.decodeFile(imgPath, newOpts);
+        options.inJustDecodeBounds = false;
+        options.inSampleSize = sample;
+        options.inPreferredConfig = Config.ARGB_8888;
+        return BitmapFactory.decodeFile(imgPath, options);
     }
 
     private void sendMsg(final boolean isSuccess, final String imagePath, final String message, final CompressListener listener) {

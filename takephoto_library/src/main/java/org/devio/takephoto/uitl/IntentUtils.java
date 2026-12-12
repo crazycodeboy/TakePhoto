@@ -7,14 +7,15 @@ import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.Bitmap;
 import android.net.Uri;
-import android.os.Build;
 import android.provider.MediaStore;
 
 import java.io.File;
 import java.util.List;
 
-import com.darsh.multipleimageselect.activities.AlbumSelectActivity;
-import com.darsh.multipleimageselect.helpers.Constants;
+import com.canhub.cropper.CropImageContract;
+import com.canhub.cropper.CropImageContractOptions;
+import com.canhub.cropper.CropImageOptions;
+import com.canhub.cropper.CropImageView;
 import org.devio.takephoto.model.CropOptions;
 import org.devio.takephoto.model.TContextWrap;
 
@@ -32,9 +33,28 @@ public class IntentUtils {
      * @param limit 最多选择图片张数的限制
      */
     public static Intent getPickMultipleIntent(TContextWrap contextWrap, int limit) {
-        Intent intent = new Intent(contextWrap.getActivity(), AlbumSelectActivity.class);
-        intent.putExtra(Constants.INTENT_EXTRA_LIMIT, limit > 0 ? limit : 1);
-        return intent;
+        return SystemPicker.create(contextWrap.getActivity(), Math.max(1, limit), false);
+    }
+
+    static Intent getBuiltInCropIntent(Activity activity, Uri input, Uri target, CropOptions options) {
+        CropImageOptions crop = new CropImageOptions();
+        crop.customOutputUri = target;
+        crop.outputCompressFormat = Bitmap.CompressFormat.JPEG;
+        crop.outputCompressQuality = 95;
+        if (options.getAspectX() > 0 && options.getAspectY() > 0) {
+            crop.fixAspectRatio = true;
+            crop.aspectRatioX = options.getAspectX();
+            crop.aspectRatioY = options.getAspectY();
+        } else if (options.getOutputX() > 0 && options.getOutputY() > 0) {
+            crop.outputRequestWidth = options.getOutputX();
+            crop.outputRequestHeight = options.getOutputY();
+            crop.outputRequestSizeOptions = CropImageView.RequestSizeOptions.RESIZE_INSIDE;
+        } else {
+            crop.fixAspectRatio = true;
+            crop.aspectRatioX = crop.aspectRatioY = 1;
+        }
+        Intent intent = new CropImageContract().createIntent(activity, new CropImageContractOptions(input, crop));
+        return intent.putExtra(MediaStore.EXTRA_OUTPUT, target);
     }
 
     /**
@@ -94,9 +114,7 @@ public class IntentUtils {
     public static Intent getCaptureIntent(Uri outPutUri) {
         Intent intent = new Intent();
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
-        if (Build.VERSION.SDK_INT >= 16) {
-            intent.setClipData(ClipData.newRawUri("capture", outPutUri));
-        }
+        intent.setClipData(ClipData.newRawUri("capture", outPutUri));
         intent.setAction(MediaStore.ACTION_IMAGE_CAPTURE);//设置Action为拍照
         intent.putExtra(MediaStore.EXTRA_OUTPUT, outPutUri);//将拍取的照片保存到指定URI
         return intent;

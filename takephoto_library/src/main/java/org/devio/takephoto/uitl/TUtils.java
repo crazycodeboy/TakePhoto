@@ -11,7 +11,6 @@ import android.text.TextUtils;
 import android.util.Log;
 import android.widget.Toast;
 
-import com.darsh.multipleimageselect.models.Image;
 import org.devio.takephoto.model.CropOptions;
 import org.devio.takephoto.model.TException;
 import org.devio.takephoto.model.TExceptionType;
@@ -19,9 +18,7 @@ import org.devio.takephoto.model.TImage;
 import org.devio.takephoto.model.TIntentWap;
 import org.devio.takephoto.R;
 import org.devio.takephoto.model.TContextWrap;
-import com.soundcloud.android.crop.Crop;
 
-import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -33,34 +30,6 @@ import java.util.List;
 public class TUtils {
     private static final String TAG = IntentUtils.class.getName();
 
-
-    /**
-     * 将Image集合转换成Uri集合
-     *
-     * @param images
-     * @return
-     */
-    public static ArrayList<Uri> convertImageToUri(Context context, ArrayList<Image> images) throws TException {
-        ArrayList<Uri> uris = new ArrayList();
-        for (Image image : images) {
-            uris.add(Uri.fromFile(new File(image.path)));
-        }
-        return uris;
-    }
-
-    /**
-     * 将Image集合转换成TImage集合
-     *
-     * @param images
-     * @return
-     */
-    public static ArrayList<TImage> getTImagesWithImages(ArrayList<Image> images, TImage.FromType fromType) {
-        ArrayList<TImage> tImages = new ArrayList();
-        for (Image image : images) {
-            tImages.add(TImage.of(image.path, fromType));
-        }
-        return tImages;
-    }
 
     /**
      * 将Uri集合转换成TImage集合
@@ -151,29 +120,8 @@ public class TUtils {
      * @param options
      */
     public static void cropWithOwnApp(TContextWrap contextWrap, Uri imageUri, Uri outPutUri, CropOptions options) {
-        if (options.getAspectX() * options.getAspectY() > 0) {
-            if (contextWrap.getFragment() != null) {
-                Crop.of(imageUri, outPutUri)
-                    .withAspect(options.getAspectX(), options.getAspectY())
-                    .start(contextWrap.getActivity(), contextWrap.getFragment());
-            } else {
-                Crop.of(imageUri, outPutUri).withAspect(options.getAspectX(), options.getAspectY()).start(contextWrap.getActivity());
-            }
-        } else if (options.getOutputX() * options.getOutputY() > 0) {
-            if (contextWrap.getFragment() != null) {
-                Crop.of(imageUri, outPutUri)
-                    .withMaxSize(options.getOutputX(), options.getOutputY())
-                    .start(contextWrap.getActivity(), contextWrap.getFragment());
-            } else {
-                Crop.of(imageUri, outPutUri).withMaxSize(options.getOutputX(), options.getOutputY()).start(contextWrap.getActivity());
-            }
-        } else {
-            if (contextWrap.getFragment() != null) {
-                Crop.of(imageUri, outPutUri).asSquare().start(contextWrap.getActivity(), contextWrap.getFragment());
-            } else {
-                Crop.of(imageUri, outPutUri).asSquare().start(contextWrap.getActivity());
-            }
-        }
+        Intent intent = IntentUtils.getBuiltInCropIntent(contextWrap.getActivity(), imageUri, outPutUri, options);
+        startActivityForResult(contextWrap, new TIntentWap(intent, TConstant.RC_CROP));
     }
 
     /**
