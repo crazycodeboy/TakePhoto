@@ -33,6 +33,8 @@ node tests/photo-safety/run.mjs --compare
 
 ## 用 Android 验证回调之外的行为
 
+> 本节记录的是 [AndroidX 预览版](https://github.com/crazycodeboy/TakePhoto/tree/d026008363f466f80210a1c3eac4374226f56558) 的旧裁剪控件。5.0.0 已更换内置组件，见[手记 03](03-crop-ui.md)。
+
 Android 15 模拟器上的 [11 项测试](../../takephoto_library/src/androidTest/java/org/devio/takephoto/ImageFlowTest.java)使用受控的外部返回值，实际访问 FileProvider、编解码器和主线程。其中有一项让相机报告成功但交回零字节文件。第一次运行观察到 `ok`，修复后收到预期的 `fail`。另一项让页面在单张裁剪中重建，随后仍能正确交付新图。
 
 另行操作示例应用，使用同一张合成 JPEG，检查以下路径。
@@ -41,7 +43,7 @@ Android 15 模拟器上的 [11 项测试](../../takephoto_library/src/androidTes
 2. 取消系统拍照，关闭裁剪和保留原图，再从多选入口选一张照片，压缩后进入结果页。
 3. 选择内置裁剪工具，第一次点取消，第二次重新选图并点完成。确认前者返回选择页，后者进入结果页。
 
-内置工具还暴露了一个回调测试看不到的问题。在 720 × 1280 的模拟器上，三键导航栏从第 1184 行像素开始，按钮原先占据 1180 至 1280 的区域。只剩 4 像素能点到。调整[裁剪布局](../../takephoto_library/src/main/res/layout/crop__activity_crop.xml)后，按钮区域移到 1084 至 1184，分别点击两个按钮的中心都得到预期结果。
+内置工具还暴露了一个回调测试看不到的问题。在 720 × 1280 的模拟器上，三键导航栏从第 1184 行像素开始，按钮原先占据 1180 至 1280 的区域。只剩 4 像素能点到。调整[裁剪布局](https://github.com/crazycodeboy/TakePhoto/blob/d026008363f466f80210a1c3eac4374226f56558/takephoto_library/src/main/res/layout/crop__activity_crop.xml)后，按钮区域移到 1084 至 1184，分别点击两个按钮的中心都得到预期结果。
 
 每次操作后合成原图的 SHA-256 都与操作前一致。API 35 选图先创建私有副本。旧版直接处理可写文件的路径由 JVM 对照单独覆盖。这两种检查回答的问题不同。
 

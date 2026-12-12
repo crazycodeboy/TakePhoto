@@ -1,12 +1,33 @@
 # TakePhoto
 
-Android 拍照、相册多选、裁剪与图片压缩库。正在维护 4.x 项目的开发者，可以在这里复现原图被改写的问题，并在示例里试用 AndroidX 和系统选图。
+<img align="right" src="docs/images/quickstart.png" width="210" alt="TakePhoto 在 Android 15 上将示例插画从 95.6 KiB 转为 51.1 KiB 的 JPEG">
 
-Android photo picker, camera, cropping and compression library. [Compare two legacy versions and the source fix using disposable JPEGs.](tests/photo-safety/README.md)
+**Android 拍照、系统选图、多选、裁剪和 JPEG 压缩。** 适合要把照片处理成上传文件，或正在迁移旧版 TakePhoto 的应用。
 
-[原图保护与迁移清单](docs/migration.md) · [4.x API 与示例](docs/legacy-4.x.md) · [从源码构建](docs/android-build.md) · [维护手记 02](docs/notes/02-cancelled-crop.md) · [Apache 2.0](LICENSE)
+AndroidX photo picker, camera, crop and compression. Try the [standalone example](https://github.com/crazycodeboy/TakePhoto/releases/download/v5.0.0/takephoto-5.0.0-quickstart.zip) with a generated picture. [Install in your app](docs/android-build.md#add-to-an-android-app) · [Photo safety tests](tests/photo-safety/README.md)
 
-> **维护状态**　[v4.0.3](https://github.com/crazycodeboy/TakePhoto/tree/v4.0.3) 和 [v4.1.0](https://github.com/crazycodeboy/TakePhoto/releases/tag/v4.1.0) 都不含下文修复。当前改动仅在本分支源码中，尚未发布新版 AAR。涉及 AndroidX、照片目录和纠偏接口变化，升级前请看[接入说明](docs/android-build.md)。新项目可从 [Android Photo Picker](https://developer.android.com/training/data-storage/shared/photo-picker) 开始。
+**5.0.0 · Android 5.0+（API 21）· AndroidX**
+由系统相册或文件选择器授权选中的照片，库无需整库读写权限。内置压缩写入独立文件，开启质量压缩后，无法达到字节上限会报告失败。
+
+### 不用个人照片，先试一次
+
+1. 下载[可直接打开的 Android 工程](https://github.com/crazycodeboy/TakePhoto/releases/download/v5.0.0/takephoto-5.0.0-quickstart.zip)，解压后用 Android Studio 打开 `TakePhotoQuickstart`。
+2. 使用 JDK 17 和 Android SDK 36 运行。首次构建需联网。示例会在设备上绘制一张插画，将它转成不超过 64 KiB 的 JPEG。
+3. 查看实际大小与尺寸，再试选图、拍照和取消。右图是一次 Android 15 模拟器实测，压缩结果随图片与设备变化。
+
+[下载 Maven ZIP](https://github.com/crazycodeboy/TakePhoto/releases/download/v5.0.0/takephoto-5.0.0-maven.zip) · [接入代码](docs/android-build.md) · [4.x 升级清单](docs/migration.md) · [变更与校验文件](https://github.com/crazycodeboy/TakePhoto/releases/tag/v5.0.0) · [Apache 2.0](LICENSE)
+
+<br clear="right">
+
+### 接入现有项目
+
+把 Maven ZIP 解压到项目根目录，保留 `takephoto-repo` 文件夹。按[仓库配置](docs/android-build.md#add-to-an-android-app)添加本地 Maven 仓库，再在应用模块添加下方依赖。**此坐标由下载包提供，尚未发布到 Maven Central。**
+
+```kotlin
+implementation("io.github.crazycodeboy:takephoto:5.0.0")
+```
+
+从 [MainActivity](examples/quickstart/src/main/java/org/devio/takephoto/quickstart/MainActivity.java) 看完整回调。也可以运行 [simple](simple/) 比较裁剪、纠偏、多选和 Luban。4.x 用户请先核对最低系统版本、AndroidX 和输出目录变化，重新编译后再迁移。
 
 ## 取消拍照，再从相册选一张图，压缩成功后原图还在吗？
 
@@ -18,6 +39,8 @@ Android photo picker, camera, cropping and compression library. [Compare two leg
 
 [读维护手记 02](docs/notes/02-cancelled-crop.md)　用户已经取消裁剪，为什么成功回调里还有上一张照片？
 
+[读维护手记 03](docs/notes/03-crop-ui.md)　自动化回调测试全绿，为什么用户看不到裁剪完成按钮？
+
 ### 用一条命令复现
 
 准备 Node.js 20+、JDK 17 和包含两个旧版本的完整 Git 克隆。在仓库根目录运行以下命令。脚本自建临时 JPEG，无需手机、Android SDK 或私人照片。
@@ -26,7 +49,7 @@ Android photo picker, camera, cropping and compression library. [Compare two leg
 node tests/photo-safety/run.mjs --compare
 ```
 
-| 检查场景 | v4.0.3 和 v4.1.0 源码 | 本分支源码 |
+| 检查场景 | v4.0.3 和 v4.1.0 源码 | 5.0.0 源码 |
 | --- | --- | --- |
 | 取消拍照后多选，关闭保留原图 | 可写相册输入被删除 | 原文件逐字节不变 |
 | 缓存目录被普通文件占用 | 可能覆盖输入并报告成功 | 报告失败，保留输入 |
@@ -41,7 +64,7 @@ node tests/photo-safety/run.mjs --compare
 
 [运行示例和设备测试](docs/android-build.md) · [查看 Android 用例](takephoto_library/src/androidTest/java/org/devio/takephoto/ImageFlowTest.java)
 
-Android 15 模拟器已通过 11 项设备测试，覆盖取消、空拍照结果、单张裁剪时重建页面、EXIF 旋转副本和选图数量限制。还在示例中操作了系统相册、裁剪、拍照取消及内置压缩，合成原图的 SHA-256 保持不变。厂商真机、进程被杀、低版本设备和 Luban 仍待验证。
+Android 5.0、15、16 模拟器各通过 18 项设备测试，覆盖相机输出防覆盖、取消、单张裁剪时页面重建、EXIF 旋转副本、选图数量和两种压缩器。Android 15 上另行操作了系统选图、拍照、裁剪保存与取消。尚未覆盖厂商真机、低内存大图、进程被杀和云端 URI 断流。
 
 ## 维护已有应用
 

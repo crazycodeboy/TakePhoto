@@ -1,63 +1,99 @@
-# 从源码运行 TakePhoto AndroidX 分支
+# TakePhoto 5.0.0 接入与迁移
 
-[首页](../README.md) · [旧项目迁移清单](migration.md) · [Android 测试](../takephoto_library/src/androidTest/java/org/devio/takephoto/ImageFlowTest.java) · [JVM 快速检查](../tests/photo-safety/README.md)
+[首页](../README.md) · [4.x 风险排查](migration.md) · [完整示例](../examples/quickstart/src/main/java/org/devio/takephoto/quickstart/MainActivity.java) · [发布页与校验文件](https://github.com/crazycodeboy/TakePhoto/releases/tag/v5.0.0)
 
-这里的示例和库一起从源码构建。旧版 Maven 坐标没有更新。首次尝试请使用测试工程和合成图片，保留原应用的依赖与回滚开关。
+**升级前先确认最低系统要求。** 5.0.0 需要 Android 5.0（API 21）及以上、AndroidX 和重新编译。仍支持 API 14–20 的应用可先保留旧版，按[原图保护清单](migration.md)隔离输入，评估提高最低版本的影响。为旧入口留好回滚开关。
 
-## 构建和验证
+## 先跑起来
 
-使用 JDK 17，安装 Android SDK Platform 36、Build Tools 35.0.0 和 Platform Tools。配置 `JAVA_HOME` 与 `ANDROID_HOME`，或在本地 `local.properties` 指定 `sdk.dir`。仓库自带 Gradle 8.14.3 Wrapper，使用 [Android Gradle Plugin 8.10.1](https://developer.android.com/build/releases/past-releases/agp-8-10-0-release-notes)。首次解析依赖需要网络。
+下载[独立示例 ZIP](https://github.com/crazycodeboy/TakePhoto/releases/download/v5.0.0/takephoto-5.0.0-quickstart.zip)，核对发布页的 `SHA256SUMS.txt` 后解压。用 Android Studio 打开 `TakePhotoQuickstart`，选择 JDK 17、Android SDK Platform 36 和 Build Tools 35.0.0。也可以设置 `JAVA_HOME` 与 `ANDROID_HOME`，连接测试设备后在这个目录执行 `./gradlew installDebug`。Windows 请用 `gradlew.bat`。
 
-在仓库根目录执行。Windows PowerShell 将 `./gradlew` 换成 `.\gradlew.bat`。
+首次构建需要网络。打开 TakePhoto，应用会在本机生成一张插画。用“重新运行示例”检查 JPEG 是否符合 64 KiB 上限，或用“选择照片”和“拍照”测试回调。输入已经很小时，转换为 JPEG 可能增大文件。实际字节数与像素尺寸以设备为准。
 
-```sh
-./gradlew :takephoto_library:assembleRelease :simple:assembleDebug
-./gradlew :takephoto_library:lintDebug :simple:lintDebug
+## Add to an Android app
+
+Use AndroidX and minSdk 21+. Download the [Maven ZIP](https://github.com/crazycodeboy/TakePhoto/releases/download/v5.0.0/takephoto-5.0.0-maven.zip), verify its [SHA-256](https://github.com/crazycodeboy/TakePhoto/releases/download/v5.0.0/SHA256SUMS.txt) and extract `takephoto-repo/` next to `settings.gradle` or `settings.gradle.kts`. Add the repository below to the existing repositories block, then add the dependency to the app module. The coordinate resolves from the extracted repository. TakePhoto 5.0.0 is not on Maven Central. Keep Google Maven and Maven Central for transitive dependencies.
+
+**1.** 将 [Maven ZIP](https://github.com/crazycodeboy/TakePhoto/releases/download/v5.0.0/takephoto-5.0.0-maven.zip) 解压到项目根目录，保留 `takephoto-repo/io/github/…` 目录结构。不要只复制 AAR，那会丢失传递依赖信息。以下片段可用于 Kotlin DSL 和 Groovy。已有 `dependencyResolutionManagement` 时合并仓库配置即可。
+
+```kotlin
+// settings.gradle.kts or settings.gradle
+dependencyResolutionManagement {
+    repositories {
+        exclusiveContent {
+            forRepository {
+                maven { url = uri("takephoto-repo") }
+            }
+            filter { includeModule("io.github.crazycodeboy", "takephoto") }
+        }
+        google()
+        mavenCentral()
+    }
+}
 ```
 
-- 示例 APK 位于 `simple/build/outputs/apk/debug/simple-debug.apk`。连接一台测试设备后运行 `./gradlew :simple:installDebug`。
-- 库 AAR 位于 `takephoto_library/build/outputs/aar/takephoto_library-release.aar`。它不包含所有第三方依赖。试集成时参考[示例的模块依赖](../simple/build.gradle)和[库依赖](../takephoto_library/build.gradle)，保留传递依赖和仓库配置。
-- 在 Android 15 / API 35 模拟器上运行以下测试。测试宿主接管外部 Activity 的返回，实际使用 Android 的 FileProvider、图片编解码器、EXIF、主线程及页面重建。真实应用交互需另测。
+**2.** 在应用模块添加依赖。在 `gradle.properties` 中启用 `android.useAndroidX=true`。旧应用如果仍依赖 Support Library，请先评估[迁移到 AndroidX](https://developer.android.com/jetpack/androidx/migrate)。
+
+```kotlin
+// app/build.gradle.kts or app/build.gradle
+dependencies {
+    implementation("io.github.crazycodeboy:takephoto:5.0.0")
+}
+```
+
+**3.** 在继承 `org.devio.takephoto.app.TakePhotoActivity` 的页面，每次请求前配置压缩。下面的两个入口共用一套回调。原始包名保留了 `uitl` 的拼写。完整的状态保存、成功、取消和失败处理见 [MainActivity.java](../examples/quickstart/src/main/java/org/devio/takephoto/quickstart/MainActivity.java)。
+
+```java
+import android.net.Uri;
+import java.io.File;
+import org.devio.takephoto.compress.CompressConfig;
+import org.devio.takephoto.uitl.TFileUtils;
+
+// Inside a TakePhotoActivity
+private void choosePhoto() {
+    CompressConfig config = new CompressConfig.Builder()
+        .setMaxPixel(1440).setMaxSize(64 * 1024).create();
+    getTakePhoto().onEnableCompress(config, false);
+    getTakePhoto().onPickFromGallery();
+}
+
+private void capturePhoto() {
+    File output = TFileUtils.createPhotoFile(this);
+    if (output == null) {
+        takeFail(null, "Photo cache unavailable");
+        return;
+    }
+    getTakePhoto().onPickFromCapture(Uri.fromFile(output));
+}
+```
+
+`choosePhoto()` 在 `takeSuccess(TResult)` 中读取 `result.getImage().getCompressPath()`。上面的 `capturePhoto()` 没有启用压缩，成功时读取 `getOriginalPath()`。如果也需要压缩，请同样在启动相机前调用 `onEnableCompress`。等待上一次回调结束再发起下次请求。只在成功时消费结果，失败可能没有首图。取消、失败或输出文件不可读时不要上传。长时间保存前先转存，缓存可能被系统回收。
+
+## 4.x 迁移检查
+
+| 变化 | 应用侧操作 |
+| --- | --- |
+| 包名与 ABI | 4.0.3 的 `com.jph.takephoto` 改为 `org.devio.takephoto`，与 4.1.0 的主包名一致。将 Support Fragment 迁到 AndroidX。重新编译直接使用辅助类的代码。旧图库专用类型和转换方法已移除。 |
+| 相册与文档 | 单选和多选使用 AndroidX [Photo Picker](https://developer.android.com/training/data-storage/shared/photo-picker)，不可用时由合约回退。`setWithOwnGallery` 已废弃且不再切换图库。文档入口使用 `ACTION_OPEN_DOCUMENT`。应用缓存保存选中项的副本，超量、无法读取或无法识别尺寸会失败。 |
+| 权限与输出 | 本库不声明相机和整库读写权限。系统相机负责拍摄，若宿主声明了 `CAMERA`，仍需处理授权。检查合并清单中的其他库。使用 `TFileUtils.createPhotoFile` 分配新目标，相机直拍拒绝非空目标。调用方负责清理自己创建的空文件。 |
+| FileProvider | 权限域为 `${applicationId}.takephoto.fileprovider`。[路径配置](../takephoto_library/src/main/res/xml/takephoto_file_paths.xml)仅涵盖 `cacheDir/takephoto_cache/` 与 `getExternalFilesDir(DIRECTORY_PICTURES)/TakePhoto/`。不支持任意第三方输出 URI。 |
+| 裁剪 | `setWithOwnCrop(true)` 使用 CanHub。为每次裁剪分配新目标。完成后会替换该目标，取消不会把旧目标当结果。批量操作中已经写入的项目不会回滚。重建后可继续单张裁剪，无法恢复完整队列的批次会失败。集成了其他 CanHub 版本的应用应复核合并清单和 Provider 配置。 |
+| 纠偏与清理 | `ImageRotateUtil.correctImage` 返回 `Uri` 并可能抛出 `TException`。旋转写入 JPEG 副本，元数据可能变化。默认保留原图。`enableReserveRaw(false)` 仍可能在成功压缩后删除单张相机输入。 |
+| 体积控制 | `setMaxSize` 单位是字节。内置质量压缩开启时，达不到上限会失败。像素采样可能比上限更小。Luban 由新版适配器提供，宽高及字节上限应为正数。用测试图验证清晰度、大小和方向。 |
+
+## 从源码构建
+
+源码使用 Gradle 8.14.3、Android Gradle Plugin 8.10.1 和 JDK 17。依赖从 Google Maven 和 Maven Central 解析。运行下列命令会在项目构建目录生成 Maven 仓库和两份 ZIP，无需发布凭据，也不会推送到远端。
 
 ```sh
+./gradlew :takephoto_library:quickstartBundle :simple:assembleDebug
+./gradlew -p examples/quickstart assembleDebug assembleRelease
+./gradlew :takephoto_library:lintDebug :simple:lintDebug
+# With a connected test emulator
 ./gradlew :takephoto_library:connectedDebugAndroidTest
 ```
 
-也可以构建和安装独立测试 APK，直接使用系统测试运行器。
-
-```sh
-./gradlew :takephoto_library:assembleDebugAndroidTest
-adb install -r -t takephoto_library/build/outputs/apk/androidTest/debug/takephoto_library-debug-androidTest.apk
-adb shell am instrument -w org.devio.takephoto.test/androidx.test.runner.AndroidJUnitRunner
-```
-
-## 迁移时要调整什么
-
-1. **依赖和 Fragment**　库声明 minSdk 14，示例 minSdk 21、targetSdk 35。这些值描述构建配置。实际设备覆盖见[维护手记 02](notes/02-cancelled-crop.md)。旧 Support Fragment 和 FragmentActivity 调用方需迁移到 [AndroidX](https://developer.android.com/jetpack/androidx/migrate) 并重新编译。旧图库、裁剪和 Luban 依赖仍使用 Jetifier。
-2. **相册和文档**　API 29 起相册走 AndroidX [Photo Picker](https://developer.android.com/training/data-storage/shared/photo-picker) 合约，系统不可用时可回退到文档选择器。旧的自带相册开关只影响低版本分支。文档入口使用 `ACTION_OPEN_DOCUMENT`。返回的内容 URI 按顺序复制到应用缓存，超过数量限制或读取失败时整次报错。缓存路径随时可能失效，长期使用前请自行转存。
-3. **拍照与裁剪**　每次都分配新目标。内置 [FileProvider 配置](../takephoto_library/src/main/res/xml/file_paths.xml)只分享 `cacheDir/takephoto_cache/` 和 `getExternalFilesDir(DIRECTORY_PICTURES)/TakePhoto/`。请将旧的共享存储绝对路径换成应用目录。当前不支持任意第三方内容 URI 作为输出。相机直拍使用调用方指定的输出，请勿传已有照片。检查图片尺寸可拒绝空文件，无法识别预先放在该路径的有效旧图。
-4. **取消与失败**　取消裁剪只触发 `takeCancel()`，即使返回缩略图。批量中途取消不交付部分结果，已经完成的文件不做事务回滚。重建后可以继续单张裁剪，无法恢复完整队列的批次会失败。失败结果可能没有首图。应用应处理失败、取消和缓存清理。
-5. **纠偏与清理**　`ImageRotateUtil.correctImage` 现返回 `Uri`，可抛出 `TException`。直接调用该方法的代码需要处理返回值与异常，旧二进制需重编译。旋转 90°、180° 或 270° 时写入新的 JPEG，`getOriginalPath()` 可能指向纠偏副本。纠偏不保证保留所有元数据。`enableReserveRaw(false)` 仍可能在成功压缩后删除单张相机输入。需要留存时保持默认值并另行保存。
-
-集成后请检查应用的合并清单。示例的 `READ_EXTERNAL_STORAGE` 和 `WRITE_EXTERNAL_STORAGE` 均限定到 API 28，拍照仍需相机权限。其他模块也可能声明存储权限，单看库清单无法确认最终权限范围。
-
-### 为拍照分配独立输出
-
-以下代码放在已接好 TakePhoto 回调和权限处理的 Activity 中。`createPhotoFile` 成功时会创建一个空 JPEG 目标。相机取消后由调用方处理自己创建的空目标。
-
-```java
-File output = TFileUtils.createPhotoFile(this);
-if (output == null) {
-    Toast.makeText(this, "无法创建照片缓存", Toast.LENGTH_SHORT).show();
-    return;
-}
-getTakePhoto().onPickFromCapture(Uri.fromFile(output));
-```
-
-`TFileUtils` 位于 `org.devio.takephoto.uitl`。传入的文件 URI 会在发送系统相机 Intent 前转换为内容 URI。更多接线见[示例](../simple/src/main/java/org/devio/simple/CustomHelper.java)。
-
-## 依赖与发布边界
-
-[仓库配置](../settings.gradle)仅允许三个固定版本从历史镜像解析。它们是 `lib_crop:1.0.0`、`multipleimageselect:1.0.5` 和 `advancedluban` 的 `library:1.3.2`。[校验清单](../gradle/verification-metadata.xml)固定这三组 AAR 和 POM 的 SHA-256，其他依赖未纳入该清单。摘要用于发现内容变化，无法证明历史来源或镜像未来可用。校验异常时先核对来源。
-
-发布前仍需验证旧设备、厂商相机、低内存大图、云端 URI、进程被杀后的恢复、Luban 以及更多机型上的内置裁剪器。
+- `takephoto_library/build/distributions/` 存放 ZIP。`examples/quickstart` 只通过 Maven 坐标消费库，release 构建执行 R8 且未签名。
+- `simple` 用于切换多选、裁剪、压缩和纠偏配置。`simple/build/outputs/apk/debug/simple-debug.apk` 仅供测试。
+- [设备回归](../takephoto_library/src/androidTest/java/org/devio/takephoto/ImageFlowTest.java)使用真实 Android 文件、编解码器、EXIF 和回调，测试宿主控制外部 Activity 的返回。GitHub Actions 构建设备测试 APK，设备测试另行运行。
+- 厂商相机、进程被杀、低内存大图、云端 URI 断流仍需在目标设备上验证。请用合成图片[报告可复现的差异](https://github.com/crazycodeboy/TakePhoto/issues/new)，附 SDK、版本、调用顺序与回调结果，移除本地路径、照片与定位信息。

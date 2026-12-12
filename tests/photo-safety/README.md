@@ -1,6 +1,6 @@
 # Does the original photo survive compression?
 
-TakePhoto is a legacy Android library for taking, picking, cropping and compressing photos. This small regression suite runs its Java callback and file handling code against disposable JPEGs. You can check your checkout without an Android SDK, sample app or personal photos.
+TakePhoto is an Android library for taking, picking, cropping and compressing photos. This small regression suite runs its Java callback and file handling code against disposable JPEGs. You can check your checkout without an Android SDK, sample app or personal photos.
 
 [中文说明](../../README.md) · [Test cases](PhotoSafety.java) · [Android stand-ins](fixtures.mjs) · [Migration notes in Chinese](../../docs/migration.md)
 
@@ -45,15 +45,15 @@ The 27 assertions include empty crop intents, stale output, batch cancellation a
 
 The suite uses Java ImageIO for JPEG I/O. It substitutes Android collaborators, runs posted callbacks immediately and uses file URIs. It does not exercise Android codecs or sampling, content providers, permissions, the real main thread, process death, UI, external crop applications, EXIF correction or Luban. A green run cannot certify an APK, AAR or target SDK.
 
-To exercise Android APIs, install JDK 17, Android SDK Platform 36 and Build Tools 35.0.0. Start an API 35 emulator. Run the following from the repository root. Use `gradlew.bat` on Windows.
+To exercise Android APIs, install JDK 17, Android SDK Platform 36 and Build Tools 35.0.0. Start an API 21, 35 or 36 emulator. Run the following from the repository root. Use `gradlew.bat` on Windows.
 
 ```sh
 ./gradlew :takephoto_library:assembleRelease :simple:assembleDebug
 ./gradlew :takephoto_library:connectedDebugAndroidTest
 ```
 
-The [instrumentation suite](../../takephoto_library/src/androidTest/java/org/devio/takephoto/ImageFlowTest.java) controls external results while exercising Android file grants, JPEG codecs, EXIF and callback delivery. Eleven tests passed on an Android 15 emulator. See the [build and migration guide](../../docs/android-build.md) and [second maintenance note](../../docs/notes/02-cancelled-crop.md) in Chinese. This branch uses AndroidX and app-owned output directories. No new Maven artifact has been published.
+The [instrumentation suite](../../takephoto_library/src/androidTest/java/org/devio/takephoto/ImageFlowTest.java) controls external results while exercising Android file grants, JPEG codecs, EXIF and callback delivery. See the [build and migration guide](../../docs/android-build.md) for device coverage and the [standalone sample](../../examples/quickstart/README.md) to try the release package. After changing a cropper or theme, test the actual buttons separately. The callback suite supplies its own results.
 
 For an app that still ships an older copy, process a **disposable copy** of each image, keep the original and validate the actual output before upload. The source changes here do not update installed apps. If you [report a case](https://github.com/crazycodeboy/TakePhoto/issues/new), include the source version, device/API level, request sequence and compression settings. Use generated fixtures and remove private paths and metadata.
 
-Read the [first maintenance note in Chinese](../../docs/notes/01-original-photo.md) for the AI-assisted investigation and the original source links. Follow [@crazycodeboy](https://github.com/crazycodeboy) on GitHub for further experiments with real Android devices.
+Read the [first maintenance note in Chinese](../../docs/notes/01-original-photo.md) for the AI-assisted investigation and the original source links. Follow [@crazycodeboy](https://github.com/crazycodeboy) on GitHub for further experiments with Android photo handling.
