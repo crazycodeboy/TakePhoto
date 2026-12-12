@@ -39,6 +39,8 @@ adb shell am instrument -w org.devio.takephoto.test/androidx.test.runner.Android
 4. **取消与失败**　取消裁剪只触发 `takeCancel()`，即使返回缩略图。批量中途取消不交付部分结果，已经完成的文件不做事务回滚。重建后可以继续单张裁剪，无法恢复完整队列的批次会失败。失败结果可能没有首图。应用应处理失败、取消和缓存清理。
 5. **纠偏与清理**　`ImageRotateUtil.correctImage` 现返回 `Uri`，可抛出 `TException`。直接调用该方法的代码需要处理返回值与异常，旧二进制需重编译。旋转 90°、180° 或 270° 时写入新的 JPEG，`getOriginalPath()` 可能指向纠偏副本。纠偏不保证保留所有元数据。`enableReserveRaw(false)` 仍可能在成功压缩后删除单张相机输入。需要留存时保持默认值并另行保存。
 
+集成后请检查应用的合并清单。示例的 `READ_EXTERNAL_STORAGE` 和 `WRITE_EXTERNAL_STORAGE` 均限定到 API 28，拍照仍需相机权限。其他模块也可能声明存储权限，单看库清单无法确认最终权限范围。
+
 ### 为拍照分配独立输出
 
 以下代码放在已接好 TakePhoto 回调和权限处理的 Activity 中。`createPhotoFile` 成功时会创建一个空 JPEG 目标。相机取消后由调用方处理自己创建的空目标。
