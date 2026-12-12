@@ -6,6 +6,8 @@ import com.darsh.multipleimageselect.models.Image;
 import org.devio.takephoto.app.TakePhoto;
 import org.devio.takephoto.app.TakePhotoImpl;
 import org.devio.takephoto.compress.CompressConfig;
+import org.devio.takephoto.model.CropOptions;
+import org.devio.takephoto.model.MultipleCrop;
 import org.devio.takephoto.model.TImage;
 import org.devio.takephoto.model.TResult;
 
@@ -21,6 +23,7 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
 import static org.devio.takephoto.uitl.TConstant.RC_PICK_MULTIPLE;
+import static org.devio.takephoto.uitl.TConstant.RC_CROP;
 import static org.devio.takephoto.uitl.TConstant.RC_PICK_PICTURE_FROM_CAPTURE;
 import static org.devio.takephoto.uitl.TConstant.RC_PICK_PICTURE_FROM_DOCUMENTS_ORIGINAL;
 import static org.devio.takephoto.uitl.TConstant.RC_PICK_PICTURE_FROM_GALLERY_ORIGINAL;
@@ -212,6 +215,52 @@ public class PhotoSafety {
             && event.image().getFromType() == TImage.FromType.CAMERA);
     }
 
+    private void cropCancel(boolean hasIntent, boolean staleFile, boolean compress) throws Exception {
+        var host = new Host();
+        Path input = jpeg("crop-input.jpg", 15);
+        byte[] before = Files.readAllBytes(input);
+        Path output = root.resolve("crop-" + hasIntent + "-" + staleFile + "-" + compress + ".jpg");
+        if (staleFile) ImageIO.write(new BufferedImage(256, 256, BufferedImage.TYPE_INT_RGB), "jpg", output.toFile());
+        byte[] old = staleFile ? Files.readAllBytes(output) : null;
+        if (compress) host.compress(true, LIMIT);
+        host.api.onCrop(Uri.fromFile(input.toFile()), Uri.fromFile(output.toFile()), new CropOptions.Builder().create());
+        host.api.onActivityResult(RC_CROP, Activity.RESULT_CANCELED, hasIntent ? new Intent() : null);
+        Event event = host.await();
+        check("Cancel crop: intent=" + (hasIntent ? "empty" : "null") + ", old=" + staleFile + ", compress=" + compress,
+            event.state().equals("cancel") && event.result() == null && unchanged(input, before)
+            && (staleFile ? unchanged(output, old) : !Files.exists(output)));
+    }
+
+    private void cropResults() throws Exception {
+        cropCancel(false, false, false);
+        cropCancel(true, false, false);
+        cropCancel(true, true, false);
+        cropCancel(true, true, true);
+
+        var options = new CropOptions.Builder().create();
+        Uri input = Uri.fromFile(jpeg("crop-source.jpg", 17).toFile());
+        Path fresh = root.resolve("new-crop.jpg");
+        var host = new Host();
+        host.api.onCrop(input, Uri.fromFile(fresh.toFile()), options);
+        host.api.onActivityResult(RC_CROP, Activity.RESULT_OK, null);
+        check("Missing crop output cannot succeed", host.await().failed());
+
+        host.api.onCrop(input, Uri.fromFile(fresh.toFile()), options);
+        jpeg(host.activity.launched.output.getPath(), 18);
+        host.api.onActivityResult(RC_CROP, Activity.RESULT_OK, null);
+        Event good = host.await();
+        check("Valid crop is still delivered", good.ok() && good.image().isCropped()
+            && Files.isSameFile(fresh, Path.of(good.image().getOriginalPath())));
+
+        var batch = new Host();
+        ArrayList<Uri> inputs = new ArrayList<>(), outputs = new ArrayList<>();
+        inputs.add(input);
+        outputs.add(Uri.fromFile(jpeg("previous-batch.jpg", 19).toFile()));
+        batch.api.onCrop(MultipleCrop.of(inputs, outputs, TImage.FromType.OTHER), options);
+        batch.api.onActivityResult(RC_CROP, Activity.RESULT_CANCELED, new Intent());
+        check("Cancel a batch without returning a stale item", batch.await().state().equals("cancel"));
+    }
+
     public static void main(String[] args) throws Exception {
         var test = new PhotoSafety();
         test.cameraPolicy(true);
@@ -221,5 +270,6 @@ public class PhotoSafety {
         test.galleryAfter("success");
         test.files();
         test.lifecycle();
+        test.cropResults();
     }
 }

@@ -16,7 +16,8 @@ export function writeFixtures(out, pkgName) {
     a('app.Activity', `public class Activity extends android.content.Context {
     public static final int RESULT_OK=-1,RESULT_CANCELED=0;
     public boolean isFinishing(){return false;}
-    public void startActivityForResult(android.content.Intent i,int n){}
+    public android.content.Intent launched;
+    public void startActivityForResult(android.content.Intent i,int n){launched=i;}
     public android.content.pm.PackageManager getPackageManager(){return new android.content.pm.PackageManager();}}`);
     a('app.ProgressDialog',`public class ProgressDialog {
     public ProgressDialog(Activity a){}
@@ -37,6 +38,7 @@ export function writeFixtures(out, pkgName) {
     public static final int MATCH_ALL=0;
     public java.util.List queryIntentActivities(android.content.Intent i,int flag){return java.util.List.of("test");}}`);
     a('content.Intent',`public class Intent {
+    public android.net.Uri output;
     public java.util.ArrayList items;
     public android.net.Uri getData(){return null;}
     public <T>T getParcelableExtra(String k){return null;}
@@ -128,8 +130,13 @@ export function writeFixtures(out, pkgName) {
     t('permission.PermissionManager','public class PermissionManager {public enum TPermissionType{WAIT,GRANTED}}');
     t('uitl.ImageRotateUtil',`public class ImageRotateUtil {
     public static ImageRotateUtil of(){return new ImageRotateUtil();}
-    public void correctImage(Object...args){throw new UnsupportedOperationException();}}`);
-    t('uitl.IntentUtils','import android.content.Intent; public class IntentUtils {'+['getPickMultipleIntent','getCaptureIntent','getPickIntentWithDocuments','getPickIntentWithGallery','getCropIntentWithOtherApp'].map(n=>'public static Intent '+n+'(Object...args){return new Intent();}').join('')+'}');
+    public android.net.Uri correctImage(Object...args){throw new UnsupportedOperationException();}}`);
+    t('uitl.IntentUtils',`import android.content.Intent; public class IntentUtils {
+    public static boolean grantCropOutput(Object...args){return true;}
+    public static void revokeCropOutput(Object...args){}
+    public static Intent getCropIntentWithOtherApp(android.net.Uri input,android.net.Uri output,Object options){
+        Intent intent = new Intent(); intent.output = output; return intent;
+    }`+['getPickMultipleIntent','getCaptureIntent','getPickIntentWithDocuments','getPickIntentWithGallery'].map(n=>'public static Intent '+n+'(Object...args){return new Intent();}').join('')+'}');
     t('compress.CompressWithLuBan',`public class CompressWithLuBan implements CompressImage {
     public CompressWithLuBan(Object...v){throw new UnsupportedOperationException();}
     public void compress(){throw new UnsupportedOperationException();}}`);

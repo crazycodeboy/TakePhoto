@@ -1,10 +1,17 @@
 package org.devio.takephoto.uitl;
 
+import android.app.Activity;
+import android.content.ClipData;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.graphics.Bitmap;
 import android.net.Uri;
+import android.os.Build;
 import android.provider.MediaStore;
-import android.util.Log;
+
+import java.io.File;
+import java.util.List;
 
 import com.darsh.multipleimageselect.activities.AlbumSelectActivity;
 import com.darsh.multipleimageselect.helpers.Constants;
@@ -18,7 +25,6 @@ import org.devio.takephoto.model.TContextWrap;
  * Date: 2016/6/7 0007 13:41
  */
 public class IntentUtils {
-    private static final String TAG = IntentUtils.class.getName();
 
     /**
      * 获取图片多选的Intent
@@ -40,8 +46,6 @@ public class IntentUtils {
      * @return
      */
     public static Intent getCropIntentWithOtherApp(Uri targetUri, Uri outPutUri, CropOptions options) {
-        boolean isReturnData = TUtils.isReturnData();
-        Log.w(TAG, "getCaptureIntentWithCrop:isReturnData:" + (isReturnData ? "true" : "false"));
         Intent intent = new Intent("com.android.camera.action.CROP");
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         intent.setDataAndType(targetUri, "image/*");
@@ -56,10 +60,30 @@ public class IntentUtils {
         }
         intent.putExtra("scale", true);
         intent.putExtra(MediaStore.EXTRA_OUTPUT, outPutUri);
-        intent.putExtra("return-data", isReturnData);
+        intent.putExtra("return-data", false);
         intent.putExtra("outputFormat", Bitmap.CompressFormat.JPEG.toString());
         intent.putExtra("noFaceDetection", true); // no face detection
         return intent;
+    }
+
+    static boolean grantCropOutput(Activity activity, Intent intent, Uri output) {
+        List<ResolveInfo> matches = activity.getPackageManager()
+            .queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY);
+        // The intent flag is read-only for the input. Grant just one app write access to the stage.
+        if (matches.size() != 1 || matches.get(0).activityInfo == null) return false;
+        String pkg = matches.get(0).activityInfo.packageName;
+        intent.setPackage(pkg);
+        activity.grantUriPermission(pkg, output, Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        return true;
+    }
+
+    public static void revokeCropOutput(Activity activity, File stage) {
+        if (activity == null || stage == null) return;
+        try {
+            activity.revokeUriPermission(TUriParse.getUriForFile(activity, stage), Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        } catch (IllegalArgumentException | SecurityException ignored) {
+            // A failed FileProvider lookup can precede any grant.
+        }
     }
 
     /**
@@ -69,7 +93,10 @@ public class IntentUtils {
      */
     public static Intent getCaptureIntent(Uri outPutUri) {
         Intent intent = new Intent();
-        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        if (Build.VERSION.SDK_INT >= 16) {
+            intent.setClipData(ClipData.newRawUri("capture", outPutUri));
+        }
         intent.setAction(MediaStore.ACTION_IMAGE_CAPTURE);//设置Action为拍照
         intent.putExtra(MediaStore.EXTRA_OUTPUT, outPutUri);//将拍取的照片保存到指定URI
         return intent;

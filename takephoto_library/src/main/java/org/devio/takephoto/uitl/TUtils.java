@@ -136,17 +136,10 @@ public class TUtils {
      */
     public static void cropWithOtherAppBySafely(TContextWrap contextWrap, Uri imageUri, Uri outPutUri, CropOptions options) {
         Intent nativeCropIntent = IntentUtils.getCropIntentWithOtherApp(imageUri, outPutUri, options);
-        List result = contextWrap.getActivity().getPackageManager().queryIntentActivities(nativeCropIntent, PackageManager.MATCH_ALL);
-        if (result.isEmpty()) {
+        if (!IntentUtils.grantCropOutput(contextWrap.getActivity(), nativeCropIntent, outPutUri)) {
             cropWithOwnApp(contextWrap, imageUri, outPutUri, options);
         } else {
-            //            try {
-            //                imageUri=Uri.fromFile(new File(TUriParse.getFilePathWithDocumentsUri(imageUri,contextWrap.getActivity())));
-            //            } catch (TException e) {
-            //                e.printStackTrace();
-            //            }
-            startActivityForResult(contextWrap,
-                new TIntentWap(IntentUtils.getCropIntentWithOtherApp(imageUri, outPutUri, options), TConstant.RC_CROP));
+            startActivityForResult(contextWrap, new TIntentWap(nativeCropIntent, TConstant.RC_CROP));
         }
     }
 
