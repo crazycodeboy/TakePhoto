@@ -18,6 +18,11 @@ public class TFileUtils {
     private static final String TAG = "TFileUtils";
     /** Returns a new JPEG target or null. Never fall back to the caller's file. */
     public static File getPhotoCacheDir(Context context, File file) {
+        return createPhotoFile(context);
+    }
+
+    /** Allocate an empty app-owned JPEG destination inside the FileProvider scope. */
+    public static File createPhotoFile(Context context) {
         try {
             return PhotoFiles.createOutput(context.getCacheDir());
         } catch (IOException | SecurityException e) {

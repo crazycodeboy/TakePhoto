@@ -1,27 +1,33 @@
 apply plugin: 'com.android.library'
 
 android {
-    compileSdkVersion 27
-    buildToolsVersion '26.0.3'
+    namespace 'org.devio.takephoto'
+    compileSdk 36
 
     defaultConfig {
-        minSdkVersion 14
-        targetSdkVersion 27
-        versionCode 45
-        versionName "4.1.0"
+        minSdk 14
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
     }
-    buildTypes {
-        release {
-            minifyEnabled false
-            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
-        }
+    testOptions {
+        targetSdk = 35
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
     }
 }
 
 dependencies {
-    compile fileTree(include: ['*.jar'], dir: 'libs')
-    compile 'com.soundcloud.android.crop:lib_crop:1.0.0'
-    compile 'com.darsh.multipleimageselect:multipleimageselect:1.0.5'
-    compile 'me.shaohui.advancedluban:library:1.3.2'
+    implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22')
+    api 'androidx.fragment:fragment:1.5.7'
+    implementation 'androidx.activity:activity:1.7.2'
+    implementation 'androidx.appcompat:appcompat:1.6.1'
+    implementation 'com.soundcloud.android.crop:lib_crop:1.0.0'
+    implementation 'com.darsh.multipleimageselect:multipleimageselect:1.0.5'
+    implementation 'me.shaohui.advancedluban:library:1.3.2'
+    implementation 'com.github.bumptech.glide:glide:4.16.0'
+
+    androidTestImplementation 'androidx.test:runner:1.5.2'
+    androidTestImplementation 'androidx.test:core:1.5.0'
+    androidTestImplementation 'androidx.test.ext:junit:1.1.5'
 }
-//apply from: "bintrayUpload.gradle"

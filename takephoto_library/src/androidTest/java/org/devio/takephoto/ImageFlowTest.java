@@ -1,0 +1,298 @@
+package org.devio.takephoto;
+
+import android.app.Activity;
+import android.content.ClipData;
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Color;
+import android.media.ExifInterface;
+import android.net.Uri;
+import android.provider.MediaStore;
+
+import androidx.test.core.app.ActivityScenario;
+import androidx.test.ext.junit.runners.AndroidJUnit4;
+
+import org.devio.takephoto.app.TakePhoto;
+import org.devio.takephoto.app.TakePhotoImpl;
+import org.devio.takephoto.compress.CompressConfig;
+import org.devio.takephoto.model.CropOptions;
+import org.devio.takephoto.model.TResult;
+import org.devio.takephoto.model.TakePhotoOptions;
+import org.devio.takephoto.uitl.TConstant;
+import org.devio.takephoto.uitl.SystemPicker;
+import org.devio.takephoto.uitl.TUriParse;
+import androidx.test.filters.SdkSuppress;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.security.MessageDigest;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
+
+import static org.junit.Assert.*;
+
+/** Real Android storage, FileProvider, EXIF, codec and main looper. Only the external activity is controlled. */
+@RunWith(AndroidJUnit4.class)
+public class ImageFlowTest {
+    public static class Host extends Activity implements TakePhoto.TakeResultListener {
+        final LinkedBlockingQueue<String> callbacks = new LinkedBlockingQueue<>();
+        TakePhoto api;
+        Uri output;
+        int code;
+        TResult result;
+
+        @Override public void onCreate(android.os.Bundle state) {
+            super.onCreate(state);
+            api = new TakePhotoImpl(this, this);
+            api.onCreate(state);
+        }
+
+        @Override public void onSaveInstanceState(android.os.Bundle state) {
+            api.onSaveInstanceState(state);
+            super.onSaveInstanceState(state);
+        }
+
+        @Override public void startActivityForResult(Intent intent, int requestCode) {
+            output = intent.getParcelableExtra(MediaStore.EXTRA_OUTPUT);
+            code = requestCode;
+        }
+
+        @Override public void takeSuccess(TResult value) { result = value; callbacks.add("ok"); }
+        @Override public void takeFail(TResult value, String msg) { callbacks.add("fail"); }
+        @Override public void takeCancel() { callbacks.add("cancel"); }
+    }
+
+    private ActivityScenario<Host> scenario;
+    private Host host;
+    private File source;
+    private File target;
+
+    @Before public void start() throws Exception {
+        scenario = ActivityScenario.launch(Host.class);
+        scenario.onActivity(activity -> host = activity);
+        source = org.devio.takephoto.uitl.TFileUtils.createPhotoFile(host);
+        target = org.devio.takephoto.uitl.TFileUtils.createPhotoFile(host);
+        writePhoto(Uri.fromFile(source), Color.RED);
+        writePhoto(Uri.fromFile(target), Color.BLUE);
+    }
+
+    @After public void stop() {
+        if (source != null) source.delete();
+        if (target != null) target.delete();
+        if (scenario != null) scenario.close();
+    }
+
+    private void writePhoto(Uri uri, int color) throws IOException {
+        Bitmap photo = Bitmap.createBitmap(80, 40, Bitmap.Config.ARGB_8888);
+        photo.eraseColor(color);
+        try (OutputStream out = host.getContentResolver().openOutputStream(uri)) {
+            assertTrue(photo.compress(Bitmap.CompressFormat.JPEG, 95, out));
+        } finally {
+            photo.recycle();
+        }
+    }
+
+    private static byte[] digest(File file) throws Exception {
+        MessageDigest digest = MessageDigest.getInstance("SHA-256");
+        try (FileInputStream in = new FileInputStream(file)) {
+            byte[] bytes = new byte[4096];
+            int n;
+            while ((n = in.read(bytes)) != -1) digest.update(bytes, 0, n);
+        }
+        return digest.digest();
+    }
+
+    private void expect(String expected) throws Exception {
+        assertEquals(expected, host.callbacks.poll(5, TimeUnit.SECONDS));
+        assertNull("duplicate callback", host.callbacks.poll(150, TimeUnit.MILLISECONDS));
+    }
+
+    private Uri startCrop(boolean compress) {
+        scenario.onActivity(a -> {
+            if (compress) a.api.onEnableCompress(CompressConfig.ofDefaultConfig(), false);
+            try {
+                a.api.onCrop(Uri.fromFile(source), Uri.fromFile(target),
+                    new CropOptions.Builder().setWithOwnCrop(true).create());
+            } catch (Exception e) {
+                throw new AssertionError(e);
+            }
+        });
+        assertNotNull("crop output", host.output);
+        assertEquals("content", host.output.getScheme());
+        return host.output;
+    }
+
+    @Test public void cancelledCropIgnoresThumbnailAndStagedBytes() throws Exception {
+        byte[] oldInput = digest(source), oldOutput = digest(target);
+        Uri stage = startCrop(true);
+        writePhoto(stage, Color.YELLOW);
+        Intent payload = new Intent().putExtra("data", BitmapFactory.decodeFile(source.getPath()));
+        scenario.onActivity(a -> a.api.onActivityResult(a.code, Activity.RESULT_CANCELED, payload));
+        expect("cancel");
+        assertNull(host.result);
+        assertArrayEquals(oldInput, digest(source));
+        assertArrayEquals(oldOutput, digest(target));
+        try {
+            host.getContentResolver().openInputStream(stage).close();
+            fail("cancelled stage still readable");
+        } catch (java.io.FileNotFoundException expected) {
+            // Disposed without touching the previous file.
+        }
+    }
+
+    @Test public void emptyIntentCannotReturnPreviousCrop() throws Exception {
+        byte[] old = digest(target);
+        startCrop(true);
+        scenario.onActivity(a -> a.api.onActivityResult(a.code, Activity.RESULT_CANCELED, new Intent()));
+        expect("cancel");
+        assertArrayEquals(old, digest(target));
+    }
+
+    @Test public void resultOkWithoutFreshImageFails() throws Exception {
+        byte[] old = digest(target);
+        startCrop(false);
+        scenario.onActivity(a -> a.api.onActivityResult(a.code, Activity.RESULT_OK, null));
+        expect("fail");
+        assertArrayEquals(old, digest(target));
+    }
+
+    @Test public void emptyCameraSuccessCannotBecomeAnImage() throws Exception {
+        try (OutputStream ignored = host.getContentResolver().openOutputStream(Uri.fromFile(target), "wt")) {
+            assertNotNull(ignored);
+        }
+        assertEquals(0, target.length());
+        scenario.onActivity(a -> {
+            a.api.onPickFromCapture(Uri.fromFile(target));
+            assertEquals(TConstant.RC_PICK_PICTURE_FROM_CAPTURE, a.code);
+            a.api.onActivityResult(a.code, Activity.RESULT_OK, null);
+        });
+        expect("fail");
+        assertTrue(target.exists());
+        assertEquals(0, target.length());
+    }
+
+    @Test public void cameraCancellationDiscardsOnlyTheEmptyStage() throws Exception {
+        byte[] old = digest(target);
+        scenario.onActivity(a -> a.api.onPickFromCaptureWithCrop(Uri.fromFile(target),
+            new CropOptions.Builder().setWithOwnCrop(true).create()));
+        assertEquals(TConstant.RC_PICK_PICTURE_FROM_CAPTURE_CROP, host.code);
+        File empty = new File(TUriParse.parseOwnUri(host, host.output));
+        assertTrue(empty.exists());
+        scenario.onActivity(a -> a.api.onActivityResult(a.code, Activity.RESULT_CANCELED, null));
+        expect("cancel");
+        assertFalse(empty.exists());
+        assertArrayEquals(old, digest(target));
+    }
+
+    @Test public void providerRejectsFilesOutsidePhotoDirectories() throws Exception {
+        File other = File.createTempFile("unrelated-", ".jpg", host.getCacheDir());
+        try {
+            TUriParse.getUriForFile(host, other);
+            fail("Unrelated cache file was shared");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(other.exists());
+        } finally {
+            other.delete();
+        }
+    }
+
+    @Test public void completedCropSurvivesRecreation() throws Exception {
+        byte[] before = digest(source);
+        Uri stage = startCrop(false);
+        int request = host.code;
+        scenario.recreate();
+        scenario.onActivity(activity -> host = activity);
+        writePhoto(stage, Color.GREEN);
+        scenario.onActivity(a -> a.api.onActivityResult(request, Activity.RESULT_OK, null));
+        expect("ok");
+        assertEquals(target.getCanonicalPath(), new File(host.result.getImage().getOriginalPath()).getCanonicalPath());
+        assertTrue(host.result.getImage().isCropped());
+        assertTrue(Color.green(BitmapFactory.decodeFile(target.getPath()).getPixel(1, 1)) > 240);
+        assertArrayEquals(before, digest(source));
+    }
+
+    @Test public void cameraRotationLeavesExifOriginalIntact() throws Exception {
+        ExifInterface exif = new ExifInterface(source.getPath());
+        exif.setAttribute(ExifInterface.TAG_ORIENTATION, String.valueOf(ExifInterface.ORIENTATION_ROTATE_90));
+        exif.saveAttributes();
+        byte[] before = digest(source);
+        scenario.onActivity(a -> {
+            a.api.setTakePhotoOptions(new TakePhotoOptions.Builder().setCorrectImage(true).create());
+            a.api.onPickFromCapture(Uri.fromFile(source));
+            assertEquals(TConstant.RC_PICK_PICTURE_FROM_CAPTURE, a.code);
+            a.api.onActivityResult(a.code, Activity.RESULT_OK, null);
+        });
+        expect("ok");
+        File copy = new File(host.result.getImage().getOriginalPath());
+        assertNotEquals(source.getCanonicalFile(), copy.getCanonicalFile());
+        Bitmap corrected = BitmapFactory.decodeFile(copy.getPath());
+        assertEquals(40, corrected.getWidth());
+        assertEquals(80, corrected.getHeight());
+        assertArrayEquals(before, digest(source));
+        copy.delete();
+    }
+
+    @Test public void compressionRunsWithAndroidCodecAndPreservesCapture() throws Exception {
+        byte[] before = digest(source);
+        scenario.onActivity(a -> {
+            a.api.onEnableCompress(CompressConfig.ofDefaultConfig(), false);
+            a.api.onPickFromCapture(Uri.fromFile(source));
+            a.api.onActivityResult(a.code, Activity.RESULT_OK, null);
+        });
+        expect("ok");
+        File output = new File(host.result.getImage().getCompressPath());
+        assertNotNull(BitmapFactory.decodeFile(output.getPath()));
+        assertNotEquals(source.getCanonicalFile(), output.getCanonicalFile());
+        assertArrayEquals(before, digest(source));
+        output.delete();
+    }
+
+    @Test @SdkSuppress(minSdkVersion = 29)
+    public void systemSelectionMakesSeparateCopiesInOrder() throws Exception {
+        byte[] first = digest(source), second = digest(target);
+        Uri red = TUriParse.getUriForFile(host, source);
+        Uri blue = TUriParse.getUriForFile(host, target);
+        ClipData data = ClipData.newRawUri("photo", red);
+        data.addItem(new ClipData.Item(blue));
+        Intent result = new Intent();
+        result.setClipData(data);
+        scenario.onActivity(a -> {
+            a.api.onPickMultiple(2);
+            assertEquals(SystemPicker.REQUEST, a.code);
+            a.api.onActivityResult(a.code, Activity.RESULT_OK, result);
+        });
+        expect("ok");
+        assertEquals(2, host.result.getImages().size());
+        File a = new File(host.result.getImages().get(0).getOriginalPath());
+        File b = new File(host.result.getImages().get(1).getOriginalPath());
+        assertNotEquals(source.getCanonicalFile(), a.getCanonicalFile());
+        assertNotEquals(target.getCanonicalFile(), b.getCanonicalFile());
+        assertArrayEquals(first, digest(a));
+        assertArrayEquals(second, digest(b));
+        assertArrayEquals(first, digest(source));
+        assertArrayEquals(second, digest(target));
+        a.delete();
+        b.delete();
+    }
+
+    @Test @SdkSuppress(minSdkVersion = 29)
+    public void documentFallbackCannotExceedSelectionLimit() throws Exception {
+        ClipData data = ClipData.newRawUri("photo", TUriParse.getUriForFile(host, source));
+        data.addItem(new ClipData.Item(TUriParse.getUriForFile(host, target)));
+        Intent result = new Intent();
+        result.setClipData(data);
+        scenario.onActivity(a -> {
+            a.api.onPickFromGallery();
+            a.api.onActivityResult(a.code, Activity.RESULT_OK, result);
+        });
+        expect("fail");
+        assertNull(host.result);
+    }
+}

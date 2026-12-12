@@ -1,8 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <paths>
-        <root-path
-            path=""
-            name="camera_photos" />
-    </paths>
-</resources>
+<paths>
+    <cache-path name="photos" path="takephoto_cache/" />
+    <external-files-path name="pictures" path="Pictures/TakePhoto/" />
+</paths>

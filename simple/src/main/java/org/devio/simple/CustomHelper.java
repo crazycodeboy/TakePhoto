@@ -1,7 +1,6 @@
 package org.devio.simple;
 
 import android.net.Uri;
-import android.os.Environment;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.RadioGroup;
@@ -73,10 +72,12 @@ public class CustomHelper {
     }
 
     public void onClick(View view, TakePhoto takePhoto) {
-        File file = new File(Environment.getExternalStorageDirectory(), "/temp/" + System.currentTimeMillis() + ".jpg");
-        if (!file.getParentFile().exists()) {
-            file.getParentFile().mkdirs();
+        File dir = new File(view.getContext().getCacheDir(), "takephoto_cache");
+        if (!dir.isDirectory() && !dir.mkdirs() && !dir.isDirectory()) {
+            android.widget.Toast.makeText(view.getContext(), "无法创建照片缓存", android.widget.Toast.LENGTH_SHORT).show();
+            return;
         }
+        File file = new File(dir, "takephoto-" + java.util.UUID.randomUUID() + ".jpg");
         Uri imageUri = Uri.fromFile(file);
 
         configCompress(takePhoto);
@@ -137,7 +138,7 @@ public class CustomHelper {
             return;
         }
         int maxSize = Integer.parseInt(etSize.getText().toString());
-        int width = Integer.parseInt(etCropWidth.getText().toString());
+        int width = Integer.parseInt(etWidthPx.getText().toString());
         int height = Integer.parseInt(etHeightPx.getText().toString());
         boolean showProgressBar = rgShowProgressBar.getCheckedRadioButtonId() == R.id.rbShowYes ? true : false;
         boolean enableRawFile = rgRawFile.getCheckedRadioButtonId() == R.id.rbRawYes ? true : false;

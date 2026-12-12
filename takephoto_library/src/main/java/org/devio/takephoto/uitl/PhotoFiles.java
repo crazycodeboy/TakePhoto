@@ -8,7 +8,7 @@ final class PhotoFiles {
     private PhotoFiles() {
     }
 
-    static File createOutput(File cacheDir) throws IOException {
+    static File directory(File cacheDir) throws IOException {
         if (cacheDir == null) {
             throw new IOException("Photo cache unavailable");
         }
@@ -16,8 +16,11 @@ final class PhotoFiles {
         if (!dir.isDirectory() && !dir.mkdirs() && !dir.isDirectory()) {
             throw new IOException("Cannot create photo cache");
         }
-        // Reserve the name atomically, even for concurrent requests with identical file names.
-        return File.createTempFile("photo-", ".jpg", dir);
+        return dir;
+    }
+
+    static File createOutput(File cacheDir) throws IOException {
+        return File.createTempFile("photo-", ".jpg", directory(cacheDir));
     }
 
     static boolean removeAfterSuccess(File original, File output) {

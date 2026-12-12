@@ -29,7 +29,7 @@ function run(baseline) {
     try {
         const pkg = baseline?.pkg ?? currentPackage;
         const sourcePath = 'takephoto_library/src/main/java/' + pkg.replaceAll('.', '/') + '/';
-        const sources = writeFixtures(dir, pkg);
+        const sources = writeFixtures(dir, pkg, Boolean(baseline));
         const names = baseline ? units : [...units, 'uitl/PhotoFiles'];
         for (const name of names) {
             const file = sourcePath + name + '.java';

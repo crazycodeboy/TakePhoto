@@ -7,7 +7,6 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
-import android.support.v4.content.FileProvider;
 import android.text.TextUtils;
 import android.util.Log;
 import android.widget.Toast;
@@ -44,7 +43,7 @@ public class TUtils {
     public static ArrayList<Uri> convertImageToUri(Context context, ArrayList<Image> images) throws TException {
         ArrayList<Uri> uris = new ArrayList();
         for (Image image : images) {
-            uris.add(FileProvider.getUriForFile(context, TConstant.getFileProviderName(context), new File(image.path)));
+            uris.add(Uri.fromFile(new File(image.path)));
         }
         return uris;
     }
@@ -104,7 +103,7 @@ public class TUtils {
             throw new TException(isCrop ? TExceptionType.TYPE_NO_MATCH_PICK_INTENT : TExceptionType.TYPE_NO_MATCH_CROP_INTENT);
         }
         TIntentWap intentWap = intentWapList.get(defaultIndex);
-        List result = contextWrap.getActivity().getPackageManager().queryIntentActivities(intentWap.getIntent(), PackageManager.MATCH_ALL);
+        List result = contextWrap.getActivity().getPackageManager().queryIntentActivities(intentWap.getIntent(), PackageManager.MATCH_DEFAULT_ONLY);
         if (result.isEmpty()) {
             sendIntentBySafely(contextWrap, intentWapList, ++defaultIndex, isCrop);
         } else {
@@ -116,7 +115,7 @@ public class TUtils {
      * 拍照前检查是否有相机
      **/
     public static void captureBySafely(TContextWrap contextWrap, TIntentWap intentWap) throws TException {
-        List result = contextWrap.getActivity().getPackageManager().queryIntentActivities(intentWap.getIntent(), PackageManager.MATCH_ALL);
+        List result = contextWrap.getActivity().getPackageManager().queryIntentActivities(intentWap.getIntent(), PackageManager.MATCH_DEFAULT_ONLY);
         if (result.isEmpty()) {
             Toast.makeText(contextWrap.getActivity(), contextWrap.getActivity().getResources().getText(R.string.tip_no_camera),
                 Toast.LENGTH_SHORT).show();
@@ -186,7 +185,7 @@ public class TUtils {
         Log.i(TAG, "release:" + release + "sdk:" + sdk);
         String manufacturer = android.os.Build.MANUFACTURER;
         if (!TextUtils.isEmpty(manufacturer)) {
-            if (manufacturer.toLowerCase().contains("lenovo")) {//对于联想的手机返回数据
+            if (manufacturer.toLowerCase(java.util.Locale.ROOT).contains("lenovo")) {//对于联想的手机返回数据
                 return true;
             }
         }

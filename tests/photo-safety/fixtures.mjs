@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-export function writeFixtures(out, pkgName) {
+export function writeFixtures(out, pkgName, legacy) {
     const sources = [];
     function stub(fqcn,body){
      const sep=fqcn.lastIndexOf('.'),pkg=fqcn.slice(0,sep);
@@ -16,6 +16,7 @@ export function writeFixtures(out, pkgName) {
     a('app.Activity', `public class Activity extends android.content.Context {
     public static final int RESULT_OK=-1,RESULT_CANCELED=0;
     public boolean isFinishing(){return false;}
+    public boolean isDestroyed(){return false;}
     public android.content.Intent launched;
     public void startActivityForResult(android.content.Intent i,int n){launched=i;}
     public android.content.pm.PackageManager getPackageManager(){return new android.content.pm.PackageManager();}}`);
@@ -35,7 +36,7 @@ export function writeFixtures(out, pkgName) {
     public ContentResolver getContentResolver(){return new ContentResolver();}
     public java.io.File getExternalFilesDir(String s){return cache;}}`);
     a('content.pm.PackageManager',`public class PackageManager {
-    public static final int MATCH_ALL=0;
+    public static final int MATCH_ALL=0, MATCH_DEFAULT_ONLY=65536;
     public java.util.List queryIntentActivities(android.content.Intent i,int flag){return java.util.List.of("test");}}`);
     a('content.Intent',`public class Intent {
     public android.net.Uri output;
@@ -74,14 +75,16 @@ export function writeFixtures(out, pkgName) {
     public <T>T getParcelable(String s){return (T)get(s);}
     public Object getSerializable(String s){return get(s);}
     public boolean getBoolean(String s){return Boolean.TRUE.equals(get(s));}
+    public int getInt(String s){return (int)getOrDefault(s,0);}
+    public void putInt(String s,int v){put(s,v);}
     public void putBoolean(String s,boolean v){put(s,v);}
     public void putParcelable(String s,Object v){put(s,v);}
     public void putSerializable(String s,Object v){put(s,v);}}`);
     a('os.Handler','public class Handler {public void post(Runnable r){r.run();}}');
-    a('support.v4.app.Fragment',`public class Fragment {
+    stub(legacy ? 'android.support.v4.app.Fragment' : 'androidx.fragment.app.Fragment',`public class Fragment {
     public android.app.Activity getActivity(){return null;}
     public void startActivityForResult(android.content.Intent i,int n){}}`);
-    a('support.v4.content.FileProvider',`public class FileProvider {
+    stub(legacy ? 'android.support.v4.content.FileProvider' : 'androidx.core.content.FileProvider',`public class FileProvider {
     public static android.net.Uri getUriForFile(android.content.Context c,String s,java.io.File f){return android.net.Uri.fromFile(f);}}`);
     a('text.TextUtils',`public class TextUtils {
     public static boolean isEmpty(String s){return s==null||s.isEmpty();}
@@ -128,6 +131,12 @@ export function writeFixtures(out, pkgName) {
     public static class string {
     public static int tip_type_not_image,tip_compress,tip_compress_failed,msg_compress_failed,msg_missing_image,msg_crop_failed,msg_crop_canceled,tip_no_camera,tip_tips;}}`);
     t('permission.PermissionManager','public class PermissionManager {public enum TPermissionType{WAIT,GRANTED}}');
+    t('uitl.SystemPicker',`public class SystemPicker {
+    public static final int REQUEST=1009;
+    public interface Listener { void ready(java.util.ArrayList<java.io.File> files); }
+    public static android.content.Intent create(Object... args){throw new UnsupportedOperationException();}
+    public static void read(Object a,Object b,int limit, Listener callback){throw new UnsupportedOperationException();}
+    }`);
     t('uitl.ImageRotateUtil',`public class ImageRotateUtil {
     public static ImageRotateUtil of(){return new ImageRotateUtil();}
     public android.net.Uri correctImage(Object...args){throw new UnsupportedOperationException();}}`);
