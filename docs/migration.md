@@ -1,6 +1,6 @@
 # 维护 TakePhoto 4.x 应用时，先确认谁能改写原图
 
-[首页](../README.md) · [4.x 接口](legacy-4.x.md) · [对照用例](../tests/photo-safety/PhotoSafety.java)
+[首页](../README.md) · [当前分支构建与接口变更](android-build.md) · [4.x 接口](legacy-4.x.md) · [对照用例](../tests/photo-safety/PhotoSafety.java)
 
 如果线上应用只能先改一处，**让旧版压缩器只接触应用可丢弃的副本**。若暂时做不到，可以先停用存在风险的压缩入口。将 `enableReserveRaw` 改回默认值 `true` 可以减少主动删除，仍需防范旧版在缓存目录不可用时写回输入。
 
@@ -25,6 +25,8 @@
 | 在隔离的测试缓存中用普通文件占用 `takephoto_cache` 这个名字 | 失败时不写回输入。开启和关闭质量压缩各试一次 |
 | 从两个目录分别选择内容不同的 `photo.jpg` | 输出可读、互不覆盖，逐一对应输入 |
 | 开启质量压缩，设置难以满足的 `maxSize` | 成功时最终字节数不超限，无法满足时明确失败 |
+| 让相机返回成功但空文件 | 明确回调失败，避免将空图片传入下一步 |
+| 裁剪前放入一张旧图，再取消并返回空 Intent 或缩略图 | 仅回调取消，不交付旧图，输入与旧目标字节不变 |
 | 在拍照后、结果返回前重建页面 | 请求 ID、输出 URI 和来源能关联，旧请求不会处置新请求的文件 |
 
 本分支保留默认的 `enableReserveRaw(true)`。显式设为 `false` 时，单张相机输入在压缩成功且产物为另一个非空文件后仍可能被删除。内置压缩器把结果写入独立的 `.jpg` 缓存文件。不要用原文件名推断输出路径。需要长期保存的结果应先转存到应用管理的位置。
@@ -46,7 +48,7 @@
 
 ## 4. 反馈设备差异
 
-JVM 实验不能覆盖相机应用差异、存储权限、真实进程重建或 Android 编解码器。开启自动纠偏时，[旧旋转逻辑](../takephoto_library/src/main/java/org/devio/takephoto/uitl/ImageRotateUtil.java) 仍可能修改输入。裁剪、Luban 与纠偏请分别用副本验证。
+JVM 实验不能覆盖相机应用差异、存储权限、真实进程重建或 Android 编解码器。开启自动纠偏时，[v4.1.0 的旋转逻辑](https://github.com/crazycodeboy/TakePhoto/blob/v4.1.0/takephoto_library/src/main/java/org/devio/takephoto/uitl/ImageRotateUtil.java) 可能修改输入。本分支改为旋转副本。参见[模拟器验证和限制](notes/02-cancelled-crop.md)。裁剪、Luban 与纠偏请分别用副本验证。
 
 [报告问题](https://github.com/crazycodeboy/TakePhoto/issues/new)时，以下信息比一张私人照片更能帮助定位。
 

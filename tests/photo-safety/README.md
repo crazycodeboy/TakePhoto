@@ -39,9 +39,20 @@ FAIL     FAIL     PASS     No in-place fallback when cache fails
 
 The results measure individual assertions. Several rows can share one root cause. The suite also covers corrupt input, a blocked cache directory, an unattainable byte limit, an empty selection and saving the source type across a simulated activity recreation.
 
-## What still needs a device
+The 27 assertions include empty crop intents, stale output, batch cancellation and successful delivery. Each historical version passes 8 of 27. The current checkout passes 27. The two baseline columns describe tests with synthetic, writable files.
 
-The suite uses Java ImageIO for JPEG I/O. It substitutes Android collaborators, runs posted callbacks immediately and uses file URIs. It does not exercise Android codecs or sampling, content providers, permissions, the real main thread, process death, UI, cropping, EXIF correction or Luban. A green run cannot certify an APK, AAR or target SDK.
+## Android verification
+
+The suite uses Java ImageIO for JPEG I/O. It substitutes Android collaborators, runs posted callbacks immediately and uses file URIs. It does not exercise Android codecs or sampling, content providers, permissions, the real main thread, process death, UI, external crop applications, EXIF correction or Luban. A green run cannot certify an APK, AAR or target SDK.
+
+To exercise Android APIs, install JDK 17, Android SDK Platform 36 and Build Tools 35.0.0. Start an API 35 emulator. Run the following from the repository root. Use `gradlew.bat` on Windows.
+
+```sh
+./gradlew :takephoto_library:assembleRelease :simple:assembleDebug
+./gradlew :takephoto_library:connectedDebugAndroidTest
+```
+
+The [instrumentation suite](../../takephoto_library/src/androidTest/java/org/devio/takephoto/ImageFlowTest.java) controls external results while exercising Android file grants, JPEG codecs, EXIF and callback delivery. Eleven tests passed on an Android 15 emulator. See the [build and migration guide](../../docs/android-build.md) and [second maintenance note](../../docs/notes/02-cancelled-crop.md) in Chinese. This branch uses AndroidX and app-owned output directories. No new Maven artifact has been published.
 
 For an app that still ships an older copy, process a **disposable copy** of each image, keep the original and validate the actual output before upload. The source changes here do not update installed apps. If you [report a case](https://github.com/crazycodeboy/TakePhoto/issues/new), include the source version, device/API level, request sequence and compression settings. Use generated fixtures and remove private paths and metadata.
 

@@ -50,4 +50,4 @@ node tests/photo-safety/run.mjs --compare
 
 脚本真实读写临时文件，使用 Java ImageIO 处理 JPEG。Android 接口使用测试替身，不能据此判断某款设备对相册文件的写权限，也没有验证真实相机、进程被杀、裁剪或 EXIF 纠偏。
 
-下一步值得验证的是，系统把结果以内容 URI 交还给重建后的页面时，应用还知道这张图归谁吗？欢迎带着[可复现案例](https://github.com/crazycodeboy/TakePhoto/issues/new)参与，或在 GitHub 关注 [@crazycodeboy](https://github.com/crazycodeboy) 的后续维护手记。
+[维护手记 02](02-cancelled-crop.md) 继续验证取消裁剪会不会返回旧图，并在 Android 模拟器上检查单张裁剪时的页面重建。欢迎带着[可复现案例](https://github.com/crazycodeboy/TakePhoto/issues/new)参与，或在 GitHub 关注 [@crazycodeboy](https://github.com/crazycodeboy) 的后续维护手记。

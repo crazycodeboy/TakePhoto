@@ -1,12 +1,12 @@
 # TakePhoto
 
-Android 拍照、相册多选、裁剪与图片压缩库。正在维护 4.x 项目的开发者，可以在这里复现原图被改写的问题，并按入口迁移到 Android Photo Picker。
+Android 拍照、相册多选、裁剪与图片压缩库。正在维护 4.x 项目的开发者，可以在这里复现原图被改写的问题，并在示例里试用 AndroidX 和系统选图。
 
 Android photo picker, camera, cropping and compression library. [Compare two legacy versions and the source fix using disposable JPEGs.](tests/photo-safety/README.md)
 
-[原图保护与迁移清单](docs/migration.md) · [4.x API 与示例](docs/legacy-4.x.md) · [维护手记](docs/notes/01-original-photo.md) · [Apache 2.0](LICENSE)
+[原图保护与迁移清单](docs/migration.md) · [4.x API 与示例](docs/legacy-4.x.md) · [从源码构建](docs/android-build.md) · [维护手记 02](docs/notes/02-cancelled-crop.md) · [Apache 2.0](LICENSE)
 
-> **维护状态**　[v4.0.3](https://github.com/crazycodeboy/TakePhoto/tree/v4.0.3) 和 [v4.1.0](https://github.com/crazycodeboy/TakePhoto/releases/tag/v4.1.0) 都不含下文修复。当前改动仅在本分支源码中，尚未发布新版 AAR。新项目可从 [Android Photo Picker](https://developer.android.com/training/data-storage/shared/photo-picker) 开始。
+> **维护状态**　[v4.0.3](https://github.com/crazycodeboy/TakePhoto/tree/v4.0.3) 和 [v4.1.0](https://github.com/crazycodeboy/TakePhoto/releases/tag/v4.1.0) 都不含下文修复。当前改动仅在本分支源码中，尚未发布新版 AAR。涉及 AndroidX、照片目录和纠偏接口变化，升级前请看[接入说明](docs/android-build.md)。新项目可从 [Android Photo Picker](https://developer.android.com/training/data-storage/shared/photo-picker) 开始。
 
 ## 取消拍照，再从相册选一张图，压缩成功后原图还在吗？
 
@@ -15,6 +15,8 @@ Android photo picker, camera, cropping and compression library. [Compare two leg
 维护旧应用时，先让压缩器处理**可丢弃的副本**。即使使用默认的保留原图配置，旧版遇到缓存目录不可用时，仍可能把压缩结果写回输入文件。
 
 [读维护手记 01](docs/notes/01-original-photo.md)　用 AI 辅助追踪一次误删，为什么只测新实例发现不了问题？
+
+[读维护手记 02](docs/notes/02-cancelled-crop.md)　用户已经取消裁剪，为什么成功回调里还有上一张照片？
 
 ### 用一条命令复现
 
@@ -30,9 +32,16 @@ node tests/photo-safety/run.mjs --compare
 | 缓存目录被普通文件占用 | 可能覆盖输入并报告成功 | 报告失败，保留输入 |
 | 两个目录都有 `photo.jpg` | 两个结果指向同一路径 | 分别生成可读的 JPEG |
 | 开启质量压缩，1 KiB 上限无法满足 | 返回超限文件 | 报告失败 |
-| [全部断言](tests/photo-safety/PhotoSafety.java) | 两版各 **6 / 20 通过** | **20 / 20 通过** |
+| 取消裁剪，返回空 Intent，目标已有旧 JPEG | 可能压缩并返回旧图 | 只回调取消，保留旧目标 |
+| [全部断言](tests/photo-safety/PhotoSafety.java) | 两版各 **8 / 27 通过** | **27 / 27 通过** |
 
-断言会重复覆盖同一根因。实验在 JVM 上使用真实文件读写和 Java ImageIO 编解码，Android 平台接口使用[测试替身](tests/photo-safety/fixtures.mjs)。真机权限、系统相机、EXIF 纠偏、裁剪和 Luban 尚需单独验证。只想检查当前源码时可去掉 `--compare`。
+断言会重复覆盖同一根因。实验在 JVM 上使用真实文件读写和 Java ImageIO 编解码，Android 平台接口使用[测试替身](tests/photo-safety/fixtures.mjs)。只想检查当前源码时可去掉 `--compare`。
+
+### 在 Android 上验证
+
+[运行示例和设备测试](docs/android-build.md) · [查看 Android 用例](takephoto_library/src/androidTest/java/org/devio/takephoto/ImageFlowTest.java)
+
+Android 15 模拟器已通过 11 项设备测试，覆盖取消、空拍照结果、单张裁剪时重建页面、EXIF 旋转副本和选图数量限制。还在示例中操作了系统相册、裁剪、拍照取消及内置压缩，合成原图的 SHA-256 保持不变。厂商真机、进程被杀、低版本设备和 Luban 仍待验证。
 
 ## 维护已有应用
 
