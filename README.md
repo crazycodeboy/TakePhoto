@@ -19,6 +19,8 @@ AndroidX photo picker, camera, crop and compression. Try the [standalone example
 
 <br clear="right">
 
+> 🤖 **用 AI 编程智能体（Claude Code / Codex / Cursor）维护 Android / Gradle / R8 项目？** 欢迎试用我开源的 **[awesome-mobile-agent-skills](https://github.com/crazycodeboy/awesome-mobile-agent-skills)** — 将 AndroidX 迁移、R8 混淆防崩与双商店提审经验沉淀为可一键安装的 Agent Skills 与零依赖检测脚本（`npx skills add crazycodeboy/awesome-mobile-agent-skills`）。
+
 ### 接入现有项目
 
 把 Maven ZIP 解压到项目根目录，保留 `takephoto-repo` 文件夹。按[仓库配置](docs/android-build.md#add-to-an-android-app)添加本地 Maven 仓库，再在应用模块添加下方依赖。**此坐标由下载包提供，尚未发布到 Maven Central。**
