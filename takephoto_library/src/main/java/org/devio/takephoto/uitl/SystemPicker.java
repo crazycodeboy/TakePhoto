@@ -109,7 +109,8 @@ public final class SystemPicker {
                     File named = new File(copy.getParentFile(), copy.getName().replace(".tmp", "." + suffix));
                     if (named.exists() || !copy.renameTo(named)) throw new IOException("Cannot name copy");
                     copies.set(copies.size() - 1, named);
-                    if (correct && ("jpg".equals(suffix) || "png".equals(suffix))) {
+                    if (correct && ("jpg".equals(suffix) || "png".equals(suffix))
+                        && !TFileUtils.isAnimated(named, bounds.outMimeType)) {
                         // Work on our stream copy only. The provider's original is never writable here.
                         Uri local = Uri.fromFile(named);
                         Uri upright = ImageRotateUtil.of().correctImage(app, local);

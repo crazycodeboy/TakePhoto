@@ -105,11 +105,16 @@ public class TUtils {
 
     public static void cropWithOtherAppBySafely(TContextWrap contextWrap, Uri imageUri, Uri outPutUri, CropOptions options, int code) {
         Intent nativeCropIntent = IntentUtils.getCropIntentWithOtherApp(imageUri, outPutUri, options);
-        if (!IntentUtils.grantCropOutput(contextWrap.getActivity(), nativeCropIntent, outPutUri)) {
-            cropWithOwnApp(contextWrap, imageUri, outPutUri, options, code);
-        } else {
-            startActivityForResult(contextWrap, new TIntentWap(nativeCropIntent, code));
+        try {
+            if (IntentUtils.grantCropOutput(contextWrap.getActivity(), nativeCropIntent, outPutUri)) {
+                startActivityForResult(contextWrap, new TIntentWap(nativeCropIntent, code));
+                return;
+            }
+        } catch (android.content.ActivityNotFoundException | SecurityException unavailable) {
+            // A vendor cropper can disappear or refuse a URI after resolution.
+            IntentUtils.revokeCropGrant(contextWrap.getActivity(), outPutUri);
         }
+        cropWithOwnApp(contextWrap, imageUri, outPutUri, options, code);
     }
 
     /**

@@ -1,6 +1,6 @@
-# Camera and orientation checks for 5.0.3-dev
+# Camera and orientation checks for 5.0.3
 
-This development build uses a local Maven repository. See the [Quickstart](../../examples/quickstart/README.md) for build instructions.
+The standalone sample uses a local Maven repository. See the [Quickstart](../../examples/quickstart/README.md) for build instructions.
 
 ## Check a camera on a phone
 
@@ -9,7 +9,7 @@ This development build uses a local Maven repository. See the [Quickstart](../..
 3. Repeat in portrait and landscape, then try the front camera with a sheet of paper marked **LEFT** at one end. Compare the final file with the camera's saved output. A mirror effect in the live preview alone does not establish a file orientation bug.
 4. If confirmation acts like cancellation, record the phone model, Android version, camera app/version, action, result code and output byte count if available. The sample shows these last two values on a failed return or when cancellation leaves bytes. Do not share personal photos, paths or location metadata.
 
-An empty result Intent is valid when the camera writes to the requested URI. After RESULT_OK the worker checks the file type, dimensions and stable nonzero length. The retry delays total 560 ms at most, excluding I/O and scheduling. A file still missing or unreadable then fails. These checks cannot guarantee that a paused writer has finished or that every pixel is intact.
+An empty result Intent is valid when the camera writes to the requested URI. After RESULT_OK the worker checks the file type, dimensions and stable nonzero length and an end marker. The retry delays total 1,000 ms at most, excluding I/O and scheduling. A file still missing or unreadable then fails. These checks cannot guarantee that a paused writer has finished or that every pixel is intact.
 
 RESULT_CANCELED always calls takeCancel, even if a camera wrote bytes. Other camera error codes call takeFail. TakePhoto never promotes an unrelated URI or thumbnail from the result Intent to a full-size capture. Use a fresh output per request and clean up your own unused destinations. The Quickstart discards its cancelled temporary capture.
 

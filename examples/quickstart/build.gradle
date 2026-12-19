@@ -17,7 +17,7 @@ android {
         minSdk 21
         targetSdk 36
         versionCode 50003
-        versionName '5.0.3-dev'
+        versionName '5.0.3'
     }
     buildTypes {
         release {
@@ -34,5 +34,5 @@ android {
 
 dependencies {
     // Deliberately the only dependency. This app never links to the library project.
-    implementation 'com.geekailab:takephoto:5.0.3-dev'
+    implementation 'com.geekailab:takephoto:5.0.3'
 }

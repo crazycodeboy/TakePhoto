@@ -50,11 +50,12 @@ public class IntentUtils {
             crop.fixAspectRatio = true;
             crop.aspectRatioX = options.getAspectX();
             crop.aspectRatioY = options.getAspectY();
-        } else if (options.getOutputX() > 0 && options.getOutputY() > 0) {
+        }
+        if (options.getOutputX() > 0 && options.getOutputY() > 0) {
             crop.outputRequestWidth = options.getOutputX();
             crop.outputRequestHeight = options.getOutputY();
             crop.outputRequestSizeOptions = CropImageView.RequestSizeOptions.RESIZE_INSIDE;
-        } else {
+        } else if (!crop.fixAspectRatio) {
             crop.fixAspectRatio = true;
             crop.aspectRatioX = crop.aspectRatioY = 1;
         }
@@ -75,11 +76,11 @@ public class IntentUtils {
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         intent.setDataAndType(targetUri, "image/*");
         intent.putExtra("crop", "true");
-        if (options.getAspectX() * options.getAspectY() > 0) {
+        if (options.getAspectX() > 0 && options.getAspectY() > 0) {
             intent.putExtra("aspectX", options.getAspectX());
             intent.putExtra("aspectY", options.getAspectY());
         }
-        if (options.getOutputX() * options.getOutputY() > 0) {
+        if (options.getOutputX() > 0 && options.getOutputY() > 0) {
             intent.putExtra("outputX", options.getOutputX());
             intent.putExtra("outputY", options.getOutputY());
         }
@@ -100,6 +101,14 @@ public class IntentUtils {
         intent.setPackage(pkg);
         activity.grantUriPermission(pkg, output, Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
         return true;
+    }
+
+    static void revokeCropGrant(Activity activity, Uri output) {
+        try {
+            activity.revokeUriPermission(output, Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        } catch (IllegalArgumentException | SecurityException ignored) {
+            // The provider may have refused the grant itself.
+        }
     }
 
     public static void revokeCropOutput(Activity activity, File stage) {

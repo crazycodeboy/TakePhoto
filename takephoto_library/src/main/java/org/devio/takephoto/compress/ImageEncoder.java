@@ -24,11 +24,12 @@ final class ImageEncoder {
         BitmapFactory.Options options = new BitmapFactory.Options();
         options.inJustDecodeBounds = true;
         BitmapFactory.decodeFile(input.getPath(), options);
-        boolean gif = "image/gif".equals(options.outMimeType);
+        boolean animated = TFileUtils.isAnimated(input, options.outMimeType);
+        boolean webp = "image/webp".equals(options.outMimeType);
         boolean png = "image/png".equals(options.outMimeType);
         int rotation = 0;
         boolean mirror = false;
-        if (png || "image/jpeg".equals(options.outMimeType)) {
+        if (!animated && (png || webp || "image/jpeg".equals(options.outMimeType))) {
             try {
                 ExifInterface exif = new ExifInterface(input.getPath());
                 rotation = exif.getRotationDegrees();
@@ -38,7 +39,7 @@ final class ImageEncoder {
             }
         }
         // Re-encoding drops EXIF. Handle oriented images here because Luban skips reflections.
-        if (luban && !gif && !png && rotation == 0 && !mirror) return null;
+        if (luban && !animated && !webp && !png && rotation == 0 && !mirror) return null;
         if (rotation == 90 || rotation == 270) {
             int swap = width;
             width = height;
@@ -57,8 +58,8 @@ final class ImageEncoder {
         File output = null;
         boolean complete = false;
         try {
-            if (gif) {
-                if (sample != 1 || input.length() > limit) throw new IOException("GIF exceeds limits");
+            if (animated) {
+                if (sample != 1 || input.length() > limit) throw new IOException("Animation exceeds limits");
             } else {
                 options.inJustDecodeBounds = false;
                 options.inSampleSize = sample;
@@ -73,7 +74,7 @@ final class ImageEncoder {
                     if (upright != bitmap) bitmap.recycle();
                     bitmap = upright;
                 }
-                if (!png || !hasTransparency(bitmap)) {
+                if ((!png && !webp) || !hasTransparency(bitmap)) {
                     output = TFileUtils.createPhotoFile(context);
                     if (output == null) throw new IOException("Photo cache unavailable");
                     jpeg.writeJpeg(bitmap, output);
@@ -82,9 +83,10 @@ final class ImageEncoder {
                 }
             }
 
-            output = TFileUtils.createPhotoFile(context, gif ? ".gif" : ".png");
+            String suffix = webp && animated ? ".webp" : png || webp ? ".png" : ".gif";
+            output = TFileUtils.createPhotoFile(context, suffix);
             try (FileOutputStream stream = new FileOutputStream(output)) {
-                if (gif) {
+                if (animated) {
                     // Preserve every frame, delay, loop and disposal flag.
                     try (FileInputStream source = new FileInputStream(input)) {
                         byte[] buffer = new byte[16384];
@@ -95,7 +97,7 @@ final class ImageEncoder {
                     throw new IOException("Cannot encode PNG");
                 }
             }
-            if (output.length() == 0 || output.length() > limit || (gif && output.length() != input.length())) {
+            if (output.length() == 0 || output.length() > limit || (animated && output.length() != input.length())) {
                 throw new IOException("Incomplete or oversized image");
             }
             complete = true;

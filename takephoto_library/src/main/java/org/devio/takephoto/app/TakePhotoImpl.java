@@ -467,11 +467,50 @@ public class TakePhotoImpl implements TakePhoto {
     // thread for two equal non-empty lengths, with a bounded retry for slow writers.
     private static boolean awaitCapture(File file) throws InterruptedException {
         long previous = file.length();
-        for (int delay : new int[] {40, 80, 160, 240, 40}) {
-            Thread.sleep(delay);
+        int[] delays = {40, 80, 160, 240, 320, 160};
+        for (int index = 0; index < delays.length; index++) {
+            Thread.sleep(delays[index]);
             long current = file.length();
-            if (current > 0 && current == previous && matchesFormat(file) && current == file.length()) return true;
+            if (current > 0 && current == previous && matchesFormat(file)
+                && completeCapture(file, index == delays.length - 1) && current == file.length()) return true;
             previous = current;
+        }
+        return false;
+    }
+
+    private static boolean completeCapture(File file, boolean lastAttempt) {
+        try (java.io.RandomAccessFile input = new java.io.RandomAccessFile(file, "r")) {
+            if ("image/png".equals(destinationType(file))) {
+                input.seek(input.length() - 8);
+                return input.readInt() == 0x49454e44; // IEND
+            }
+            // BitmapFactory can read dimensions long before the camera finishes the scan.
+            input.seek(input.length() - 2);
+            if (input.readUnsignedShort() == 0xffd9) return true;
+            if (!lastAttempt) return false;
+            // Motion photos and vendor trailers may follow EOI. Skip APP segments,
+            // including any EXIF thumbnail, before looking for the main image's EOI.
+            input.seek(2);
+            for (int i = 0; i < 1024; i++) {
+                int marker = input.readUnsignedShort();
+                if ((marker & 0xff00) != 0xff00) return false;
+                int length = input.readUnsignedShort();
+                if (length < 2) return false;
+                input.seek(input.getFilePointer() + length - 2);
+                if (marker != 0xffda) continue;
+                byte[] buffer = new byte[16384];
+                boolean prefix = false;
+                int count;
+                while ((count = input.read(buffer)) != -1) {
+                    for (int j = 0; j < count; j++) {
+                        if (prefix && buffer[j] == (byte) 0xd9) return true;
+                        prefix = buffer[j] == (byte) 0xff;
+                    }
+                }
+                return false;
+            }
+        } catch (IOException ignored) {
+            // The camera may still be creating or replacing the file.
         }
         return false;
     }
@@ -550,7 +589,7 @@ public class TakePhotoImpl implements TakePhoto {
             String inputPath = TUriParse.parseOwnUri(activity, imageUri);
             if (imageUri == null || options == null || destination == null || destinationType(destination) == null
                 || (inputPath != null && (destination.getCanonicalFile().equals(new File(inputPath).getCanonicalFile())
-                    || "image/gif".equals(imageType(new File(inputPath)))))) {
+                    || TFileUtils.isAnimated(new File(inputPath), imageType(new File(inputPath)))))) {
                 failCrop();
                 return;
             }
@@ -565,6 +604,13 @@ public class TakePhotoImpl implements TakePhoto {
             } catch (IllegalArgumentException outsideProvider) {
                 stageCropInput(imageUri, outPutUri, options);
                 return;
+            }
+            // Validate provider scope before creating a missing caller subdirectory.
+            File parent = destination.getParentFile();
+            if (parent == null) throw new IOException("Missing crop directory");
+            if (!parent.isDirectory()) {
+                TUriParse.getUriForFile(activity, destination);
+                if (!parent.mkdirs() && !parent.isDirectory()) throw new IOException("Cannot create crop directory");
             }
             // Same directory so rename never requires copying over a live output.
             String suffix = "image/png".equals(destinationType(destination)) ? ".png" : ".jpg";

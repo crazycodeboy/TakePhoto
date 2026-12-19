@@ -393,12 +393,30 @@ public class ImageFlowTest {
         target.delete();
         target = File.createTempFile("result-", ".PNG", source.getParentFile());
         transparentPng(Uri.fromFile(source));
+        runCropper(new CropOptions.Builder().setWithOwnCrop(true).create(), false);
+    }
+
+    @Test public void builtInCropHonorsAspectAndOutputTogether() throws Exception {
+        transparentPng(Uri.fromFile(source));
+        target.delete();
+        target = File.createTempFile("result-", ".png", source.getParentFile());
+        runCropper(new CropOptions.Builder().setWithOwnCrop(true)
+            .setAspectX(3).setAspectY(2).setOutputX(18).setOutputY(12).create(), true);
+    }
+
+    private void runCropper(CropOptions options, boolean bounded) throws Exception {
         Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
         Instrumentation.ActivityMonitor monitor = instrumentation.addMonitor(CropImageActivity.class.getName(), null, false);
         Activity crop = null;
         try {
-            scenario.onActivity(a -> a.launchCropper = true);
-            startCrop(false);
+            scenario.onActivity(a -> {
+                a.launchCropper = true;
+                try {
+                    a.api.onCrop(Uri.fromFile(source), Uri.fromFile(target), options);
+                } catch (Exception e) {
+                    throw new AssertionError(e);
+                }
+            });
             crop = instrumentation.waitForMonitorWithTimeout(monitor, 10000);
             assertNotNull("built-in cropper", crop);
             Activity screen = crop;
@@ -420,6 +438,10 @@ public class ImageFlowTest {
             assertNotNull(result);
             try {
                 assertEquals("image/png", opts.outMimeType);
+                if (bounded) {
+                    assertTrue(result.getWidth() <= 18 && result.getHeight() <= 12);
+                    assertTrue(Math.abs(result.getWidth() * 2 - result.getHeight() * 3) <= 3);
+                }
                 assertEquals(128, Color.alpha(result.getPixel(result.getWidth() / 2, result.getHeight() / 2)));
             } finally {
                 result.recycle();
@@ -428,6 +450,140 @@ public class ImageFlowTest {
             instrumentation.removeMonitor(monitor);
             if (crop != null && !crop.isFinishing()) instrumentation.runOnMainSync(crop::finish);
         }
+    }
+
+    @Test public void cropCreatesMissingProviderSubdirectory() throws Exception {
+        target.delete();
+        target = new File(new File(source.getParentFile(), source.getName() + "-crop"), "result.jpg");
+        try {
+            Uri stage = startCrop(false);
+            writePhoto(stage, Color.GREEN);
+            scenario.onActivity(a -> a.api.onActivityResult(a.code, Activity.RESULT_OK, null));
+            expect("ok");
+            assertTrue(target.length() > 0);
+        } finally {
+            target.delete();
+            target.getParentFile().delete();
+        }
+    }
+
+    @Test public void bothCompressorsKeepWebpAlphaAsPng() throws Exception {
+        Bitmap bitmap = Bitmap.createBitmap(64, 48, Bitmap.Config.ARGB_8888);
+        bitmap.eraseColor(0x8000ff00);
+        bitmap.setPixel(0, 0, Color.TRANSPARENT);
+        try (FileOutputStream stream = new FileOutputStream(source)) {
+            assertTrue(bitmap.compress(Bitmap.CompressFormat.WEBP, 95, stream));
+        } finally {
+            bitmap.recycle();
+        }
+        byte[] before = digest(source);
+        for (CompressConfig config : new CompressConfig[]{CompressConfig.ofDefaultConfig(),
+            CompressConfig.ofLuban(new LubanOptions.Builder().setMaxSize(8192).create())}) {
+            pick(config);
+            expect("ok");
+            TImage item = host.result.getImage();
+            File compressed = new File(item.getCompressPath());
+            try {
+                checkPng(compressed);
+                assertArrayEquals(before, digest(source));
+            } finally {
+                compressed.delete();
+                new File(item.getOriginalPath()).delete();
+            }
+        }
+    }
+
+    // Synthetic 4x4 red and blue frames, 100 ms each.
+    private static final String APNG =
+        "iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAACGFjVEwAAAACAAAAAPONk3AAAAAaZmNUTAAAAAAAAAAEAAAABAAAAAAAAAAAAAEACgAAV3ID4QAAABVJREFUeJxj/M/A8J8BCTAhc4gTAACD0QIGBLwkRwAAABpmY1RMAAAAAQAAAAQAAAAEAAAAAAAAAAAAAQAKAADMAek1AAAAGWZkQVQAAAACeJxjZGD4/58BCTAhc4gTAACB0wIGSo/wYAAAAABJRU5ErkJggg==";
+    private static final String ANIMATED_WEBP =
+        "UklGRoQAAABXRUJQVlA4WAoAAAACAAAAAwAAAwAAQU5JTQYAAAAAAAAAAABBTk1GKAAAAAAAAAAAAAMAAAMAAGQAAAJWUDhMDwAAAC8DwAAABxD9j/4HIqL/AQBBTk1GKAAAAAAAAAAAAAMAAAMAAGQAAABWUDhMDwAAAC8DwAAABxDR//4HIqL/AQA=";
+
+    private void checkAnimation(String encoded, String suffix) throws Exception {
+        try (FileOutputStream stream = new FileOutputStream(source)) {
+            stream.write(android.util.Base64.decode(encoded, android.util.Base64.DEFAULT));
+        }
+        byte[] before = digest(source);
+        for (CompressConfig config : new CompressConfig[]{CompressConfig.ofDefaultConfig(),
+            CompressConfig.ofLuban(new LubanOptions.Builder().setMaxSize(8192).create())}) {
+            pick(config);
+            expect("ok");
+            TImage item = host.result.getImage();
+            File output = new File(item.getCompressPath());
+            try {
+                assertTrue(output.getName(), output.getName().endsWith(suffix));
+                assertArrayEquals(before, digest(output));
+            } finally {
+                output.delete();
+                new File(item.getOriginalPath()).delete();
+            }
+        }
+        pick(new CompressConfig.Builder().setMaxSize(1).create());
+        expect("fail");
+        assertArrayEquals(before, digest(source));
+        scenario.onActivity(a -> {
+            a.output = null;
+            try {
+                a.api.onCrop(Uri.fromFile(source), Uri.fromFile(target),
+                    new CropOptions.Builder().setWithOwnCrop(true).create());
+            } catch (Exception e) {
+                throw new AssertionError(e);
+            }
+        });
+        expect("fail");
+        assertNull(host.output);
+    }
+
+    @Test public void apngRemainsAnimatedOrFailsSafely() throws Exception {
+        checkAnimation(APNG, ".png");
+    }
+
+    @Test public void animatedWebpRemainsAnimatedOrFailsSafely() throws Exception {
+        org.junit.Assume.assumeTrue(android.os.Build.VERSION.SDK_INT >= 28);
+        checkAnimation(ANIMATED_WEBP, ".webp");
+    }
+
+    @Test public void cameraJpegCanContainVendorTrailer() throws Exception {
+        try (FileOutputStream stream = new FileOutputStream(source, true)) {
+            stream.write(new byte[]{1, 2, 3, 4});
+        }
+        byte[] before = digest(source);
+        scenario.onActivity(a -> {
+            startCamera(a, source);
+            a.api.onActivityResult(a.code, Activity.RESULT_OK, null);
+        });
+        expect("ok");
+        assertArrayEquals(before, digest(source));
+    }
+
+    @Test public void incompleteCameraJpegNeverSucceeds() throws Exception {
+        try (java.io.RandomAccessFile file = new java.io.RandomAccessFile(source, "rw")) {
+            file.setLength(file.length() - 5);
+        }
+        scenario.onActivity(a -> {
+            startCamera(a, source);
+            a.api.onActivityResult(a.code, Activity.RESULT_OK, null);
+        });
+        expect("fail");
+        assertTrue(host.failure.getImages().isEmpty());
+    }
+
+    @Test public void slowCameraCannotDeliverPartialJpeg() throws Exception {
+        assertTrue(target.delete());
+        byte[] photo;
+        try (FileInputStream input = new FileInputStream(source)) {
+            photo = new byte[(int) source.length()];
+            new java.io.DataInputStream(input).readFully(photo);
+        }
+        scenario.onActivity(a -> a.api.onPickFromCapture(Uri.fromFile(target)));
+        try (FileOutputStream stream = new FileOutputStream(target)) {
+            stream.write(photo, 0, photo.length - 5);
+            scenario.onActivity(a -> a.api.onActivityResult(a.code, Activity.RESULT_OK, null));
+            assertNull(host.callbacks.poll(180, TimeUnit.MILLISECONDS));
+            stream.write(photo, photo.length - 5, 5);
+        }
+        expect("ok");
+        assertArrayEquals(digest(source), digest(target));
     }
 
     @Test public void neitherCompressorFlattensToMeetAnImpossibleLimit() throws Exception {
