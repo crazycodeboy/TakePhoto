@@ -1,6 +1,7 @@
 package org.devio.takephoto;
 
 import android.app.Activity;
+import android.app.Instrumentation;
 import android.content.ClipData;
 import android.content.Intent;
 import android.graphics.Bitmap;
@@ -12,6 +13,9 @@ import android.provider.MediaStore;
 
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
+import androidx.test.platform.app.InstrumentationRegistry;
+
+import com.canhub.cropper.CropImageActivity;
 
 import org.devio.takephoto.app.TakePhoto;
 import org.devio.takephoto.app.TakePhotoImpl;
@@ -32,6 +36,7 @@ import org.junit.runner.RunWith;
 
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.security.MessageDigest;
@@ -51,6 +56,9 @@ public class ImageFlowTest {
         Uri output;
         int code;
         TResult result;
+        TResult failure;
+        boolean callbackOnMain;
+        boolean launchCropper;
 
         @Override public void onCreate(android.os.Bundle state) {
             super.onCreate(state);
@@ -66,10 +74,24 @@ public class ImageFlowTest {
         @Override public void startActivityForResult(Intent intent, int requestCode) {
             output = intent.getParcelableExtra(MediaStore.EXTRA_OUTPUT);
             code = requestCode;
+            if (launchCropper) super.startActivityForResult(intent, requestCode);
         }
 
-        @Override public void takeSuccess(TResult value) { result = value; callbacks.add("ok"); }
-        @Override public void takeFail(TResult value, String msg) { callbacks.add("fail"); }
+        @Override protected void onActivityResult(int request, int result, Intent data) {
+            super.onActivityResult(request, result, data);
+            api.onActivityResult(request, result, data);
+        }
+
+        @Override public void takeSuccess(TResult value) {
+            callbackOnMain = android.os.Looper.myLooper() == android.os.Looper.getMainLooper();
+            result = value;
+            callbacks.add("ok");
+        }
+        @Override public void takeFail(TResult value, String msg) {
+            callbackOnMain = android.os.Looper.myLooper() == android.os.Looper.getMainLooper();
+            failure = value;
+            callbacks.add("fail");
+        }
         @Override public void takeCancel() { callbacks.add("cancel"); }
     }
 
@@ -151,6 +173,280 @@ public class ImageFlowTest {
         assertNotNull("crop output", host.output);
         assertEquals("content", host.output.getScheme());
         return host.output;
+    }
+
+    private void transparentPng(Uri destination) throws IOException {
+        Bitmap bitmap = Bitmap.createBitmap(64, 48, Bitmap.Config.ARGB_8888);
+        bitmap.eraseColor(0x8000ff00);
+        bitmap.setPixel(0, 0, Color.TRANSPARENT);
+        try (OutputStream stream = host.getContentResolver().openOutputStream(destination)) {
+            assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream));
+        } finally {
+            bitmap.recycle();
+        }
+    }
+
+    private void checkPng(File file) {
+        assertTrue(file.getName(), file.getName().endsWith(".png"));
+        BitmapFactory.Options opts = new BitmapFactory.Options();
+        Bitmap bitmap = BitmapFactory.decodeFile(file.getPath(), opts);
+        assertNotNull(bitmap);
+        try {
+            assertEquals("image/png", opts.outMimeType);
+            assertEquals(0, Color.alpha(bitmap.getPixel(0, 0)));
+            assertEquals(128, Color.alpha(bitmap.getPixel(20, 20)));
+        } finally {
+            bitmap.recycle();
+        }
+    }
+
+    // Two 1x1 frames, black then white. Keep the input's misleading .jpg suffix.
+    private void animatedGif() throws IOException {
+        byte[] data = {71,73,70,56,57,97, 1,0,1,0,-128,0,0, 0,0,0,-1,-1,-1,
+            33,-7,4,0,10,0,0,0, 44,0,0,0,0,1,0,1,0,0,2,2,68,1,0,
+            33,-7,4,0,10,0,0,0, 44,0,0,0,0,1,0,1,0,0,2,2,76,1,0,59};
+        try (OutputStream out = new FileOutputStream(source)) { out.write(data); }
+    }
+
+    private void pick(CompressConfig config) {
+        Uri uri = TUriParse.getUriForFile(host, source);
+        scenario.onActivity(a -> {
+            a.api.onEnableCompress(config, false);
+            a.api.onPickFromGallery();
+            a.api.onActivityResult(a.code, Activity.RESULT_OK, new Intent().setData(uri));
+        });
+    }
+
+    @Test public void transparentPickerAndBothCompressorsPreserveAlpha() throws Exception {
+        transparentPng(Uri.fromFile(source));
+        byte[] before = digest(source);
+        for (CompressConfig config : new CompressConfig[]{CompressConfig.ofDefaultConfig(),
+            CompressConfig.ofLuban(new LubanOptions.Builder().setMaxSize(8192).create())}) {
+            pick(config);
+            expect("ok");
+            TImage image = host.result.getImage();
+            File copy = new File(image.getOriginalPath()), compressed = new File(image.getCompressPath());
+            try {
+                checkPng(copy);
+                checkPng(compressed);
+                assertNotEquals(copy, compressed);
+                assertArrayEquals(before, digest(source));
+            } finally {
+                copy.delete();
+                compressed.delete();
+            }
+        }
+    }
+
+    @Test public void gifKeepsBothFramesEvenWhenProviderClaimsJpeg() throws Exception {
+        animatedGif();
+        byte[] before = digest(source);
+        for (CompressConfig config : new CompressConfig[]{CompressConfig.ofDefaultConfig(),
+            CompressConfig.ofLuban(new LubanOptions.Builder().setMaxSize(8192).create())}) {
+            pick(config);
+            expect("ok");
+            TImage image = host.result.getImage();
+            File copy = new File(image.getOriginalPath()), compressed = new File(image.getCompressPath());
+            try {
+                assertTrue(copy.getName().endsWith(".gif"));
+                assertTrue(compressed.getName().endsWith(".gif"));
+                assertNotEquals(copy, compressed);
+                assertArrayEquals(before, digest(compressed));
+                assertArrayEquals(before, digest(source));
+            } finally {
+                copy.delete();
+                compressed.delete();
+            }
+        }
+    }
+
+    @Test public void realBuiltInCropRetainsPartialAlpha() throws Exception {
+        target.delete();
+        target = File.createTempFile("result-", ".PNG", source.getParentFile());
+        transparentPng(Uri.fromFile(source));
+        Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
+        Instrumentation.ActivityMonitor monitor = instrumentation.addMonitor(CropImageActivity.class.getName(), null, false);
+        Activity crop = null;
+        try {
+            scenario.onActivity(a -> a.launchCropper = true);
+            startCrop(false);
+            crop = instrumentation.waitForMonitorWithTimeout(monitor, 10000);
+            assertNotNull("built-in cropper", crop);
+            Activity screen = crop;
+            boolean[] clicked = {false};
+            for (int i = 0; i < 100 && !clicked[0]; i++) {
+                instrumentation.runOnMainSync(() -> {
+                    android.widget.ImageView photo = screen.findViewById(com.canhub.cropper.R.id.ImageView_image);
+                    android.view.View save = screen.findViewById(com.canhub.cropper.R.id.crop_image_menu_crop);
+                    if (photo != null && photo.getDrawable() != null && save != null && save.isShown()) {
+                        clicked[0] = save.performClick();
+                    }
+                });
+                if (!clicked[0]) Thread.sleep(100);
+            }
+            assertTrue("crop action", clicked[0]);
+            expect("ok");
+            BitmapFactory.Options opts = new BitmapFactory.Options();
+            Bitmap result = BitmapFactory.decodeFile(target.getPath(), opts);
+            assertNotNull(result);
+            try {
+                assertEquals("image/png", opts.outMimeType);
+                assertEquals(128, Color.alpha(result.getPixel(result.getWidth() / 2, result.getHeight() / 2)));
+            } finally {
+                result.recycle();
+            }
+        } finally {
+            instrumentation.removeMonitor(monitor);
+            if (crop != null && !crop.isFinishing()) instrumentation.runOnMainSync(crop::finish);
+        }
+    }
+
+    @Test public void neitherCompressorFlattensToMeetAnImpossibleLimit() throws Exception {
+        for (boolean gif : new boolean[]{false, true}) {
+            if (gif) animatedGif();
+            else transparentPng(Uri.fromFile(source));
+            byte[] before = digest(source);
+            for (CompressConfig config : new CompressConfig[]{new CompressConfig.Builder().setMaxSize(1).create(),
+                CompressConfig.ofLuban(new LubanOptions.Builder().setMaxSize(1).create())}) {
+                config.enableReserveRaw(false);
+                pick(config);
+                expect("fail");
+                assertTrue(host.callbackOnMain);
+                TImage image = host.failure.getImage();
+                assertFalse(image.isCompressed());
+                File copy = new File(image.getOriginalPath());
+                try {
+                    assertArrayEquals(before, digest(copy));
+                    assertArrayEquals(before, digest(source));
+                } finally {
+                    copy.delete();
+                }
+            }
+        }
+    }
+
+    @Test public void sampledPngKeepsTransparencyWithinBothPixelLimits() throws Exception {
+        transparentPng(Uri.fromFile(source));
+        for (CompressConfig config : new CompressConfig[]{new CompressConfig.Builder().setMaxPixel(25).create(),
+            CompressConfig.ofLuban(new LubanOptions.Builder().setMaxWidth(25).setMaxHeight(20).create())}) {
+            pick(config);
+            expect("ok");
+            TImage image = host.result.getImage();
+            File output = new File(image.getCompressPath());
+            Bitmap bitmap = BitmapFactory.decodeFile(output.getPath());
+            try {
+                assertTrue(output.getName().endsWith(".png"));
+                assertTrue(bitmap.getWidth() <= 25 && bitmap.getHeight() <= 20);
+                assertEquals(128, Color.alpha(bitmap.getPixel(2, 2)));
+            } finally {
+                bitmap.recycle();
+                new File(image.getOriginalPath()).delete();
+                output.delete();
+            }
+        }
+    }
+
+    @Test public void opaqueRgbaStillCompressesToJpeg() throws Exception {
+        Bitmap bitmap = Bitmap.createBitmap(64, 48, Bitmap.Config.ARGB_8888);
+        bitmap.eraseColor(Color.GREEN);
+        try (FileOutputStream out = new FileOutputStream(source)) {
+            assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, out));
+        } finally {
+            bitmap.recycle();
+        }
+        for (CompressConfig config : new CompressConfig[]{CompressConfig.ofDefaultConfig(),
+            CompressConfig.ofLuban(new LubanOptions.Builder().setMaxSize(8192).create())}) {
+            pick(config);
+            expect("ok");
+            TImage image = host.result.getImage();
+            File output = new File(image.getCompressPath());
+            try {
+                assertTrue(image.getOriginalPath().endsWith(".png"));
+                assertTrue(output.getName().endsWith(".jpg"));
+                BitmapFactory.Options bounds = new BitmapFactory.Options();
+                bounds.inJustDecodeBounds = true;
+                BitmapFactory.decodeFile(output.getPath(), bounds);
+                assertEquals("image/jpeg", bounds.outMimeType);
+            } finally {
+                new File(image.getOriginalPath()).delete();
+                output.delete();
+            }
+        }
+    }
+
+    @Test public void bitmapWriterUsesDestinationFormatAndRejectsGif() throws Exception {
+        File png = File.createTempFile("written-", ".png", source.getParentFile());
+        File gif = File.createTempFile("original-", ".gif", source.getParentFile());
+        Bitmap bitmap = Bitmap.createBitmap(64, 48, Bitmap.Config.ARGB_8888);
+        bitmap.eraseColor(0x8000ff00);
+        bitmap.setPixel(0, 0, Color.TRANSPARENT);
+        try {
+            org.devio.takephoto.uitl.TImageFiles.writeToFile(bitmap, Uri.fromFile(png));
+            checkPng(png);
+            org.devio.takephoto.uitl.TImageFiles.writeToFile(bitmap, Uri.fromFile(gif));
+            assertEquals(0, gif.length());
+        } finally {
+            bitmap.recycle();
+            png.delete();
+            gif.delete();
+        }
+    }
+
+    @Test public void batchRejectsGifBeforeLaunchingAnyCropper() throws Exception {
+        animatedGif();
+        File one = File.createTempFile("first-", ".jpg", source.getParentFile());
+        File two = File.createTempFile("second-", ".png", source.getParentFile());
+        try {
+            startBatch(pair(Uri.fromFile(target), Uri.fromFile(source)), pair(Uri.fromFile(one), Uri.fromFile(two)));
+            expect("fail");
+            assertNull(host.output);
+        } finally {
+            one.delete();
+            two.delete();
+        }
+    }
+
+    @Test public void cropRejectsJpegBytesForPngDestination() throws Exception {
+        target.delete();
+        target = File.createTempFile("result-", ".png", source.getParentFile());
+        transparentPng(Uri.fromFile(target));
+        byte[] original = digest(target);
+        writePhoto(startCrop(false), Color.RED);
+        scenario.onActivity(a -> a.api.onActivityResult(a.code, Activity.RESULT_OK, null));
+        expect("fail");
+        assertArrayEquals(original, digest(target));
+    }
+
+    @Test public void pngCropUsesPngStageAndPreservesAlphaThroughCompression() throws Exception {
+        target.delete();
+        target = File.createTempFile("result-", ".png", source.getParentFile());
+        Uri stage = startCrop(true);
+        assertTrue(stage.getPath().endsWith(".png"));
+        transparentPng(stage);
+        scenario.onActivity(a -> a.api.onActivityResult(a.code, Activity.RESULT_OK, null));
+        expect("ok");
+        File compressed = new File(host.result.getImage().getCompressPath());
+        try {
+            checkPng(target);
+            checkPng(compressed);
+        } finally {
+            compressed.delete();
+        }
+    }
+
+    @Test public void gifCropDoesNotFlattenOrReplaceDestination() throws Exception {
+        animatedGif();
+        byte[] before = digest(target);
+        scenario.onActivity(a -> {
+            try {
+                a.api.onCrop(Uri.fromFile(source), Uri.fromFile(target), new CropOptions.Builder().create());
+            } catch (Exception error) {
+                throw new AssertionError(error);
+            }
+        });
+        assertNull(host.output);
+        expect("fail");
+        assertArrayEquals(before, digest(target));
     }
 
     private void startBatch(ArrayList<Uri> inputs, ArrayList<Uri> outputs) {
@@ -367,6 +663,35 @@ public class ImageFlowTest {
         assertArrayEquals(old, digest(target));
     }
 
+    @Test public void privateCropInputIsCopiedAsynchronouslyAndCleanedUp() throws Exception {
+        File other = File.createTempFile("private-", ".jpg", host.getCacheDir());
+        try {
+            writePhoto(Uri.fromFile(other), Color.GREEN);
+            byte[] before = digest(other);
+            java.util.Set<String> files = new java.util.HashSet<>(Arrays.asList(source.getParentFile().list()));
+            scenario.onActivity(a -> {
+                try {
+                    a.api.onCrop(Uri.fromFile(other), Uri.fromFile(target),
+                        new CropOptions.Builder().setWithOwnCrop(true).create());
+                    assertNull("must yield before copying", a.output);
+                } catch (Exception error) {
+                    throw new AssertionError(error);
+                }
+            });
+            for (int i = 0; i < 100 && host.output == null; i++) {
+                Thread.sleep(30);
+                scenario.onActivity(a -> host = a);
+            }
+            assertNotNull(host.output);
+            scenario.onActivity(a -> a.api.onActivityResult(a.code, Activity.RESULT_CANCELED, null));
+            expect("cancel");
+            assertArrayEquals(before, digest(other));
+            assertEquals(files, new java.util.HashSet<>(Arrays.asList(source.getParentFile().list())));
+        } finally {
+            other.delete();
+        }
+    }
+
     @Test public void providerRejectsFilesOutsidePhotoDirectories() throws Exception {
         File other = File.createTempFile("unrelated-", ".jpg", host.getCacheDir());
         try {
@@ -391,6 +716,36 @@ public class ImageFlowTest {
         assertEquals(target.getCanonicalPath(), new File(host.result.getImage().getOriginalPath()).getCanonicalPath());
         assertTrue(host.result.getImage().isCropped());
         assertTrue(Color.green(BitmapFactory.decodeFile(target.getPath()).getPixel(1, 1)) > 240);
+        assertArrayEquals(before, digest(source));
+    }
+
+    @Test public void staleCorrectionCannotCompleteANewerRequest() throws Exception {
+        ExifInterface exif = new ExifInterface(source.getPath());
+        exif.setAttribute(ExifInterface.TAG_ORIENTATION, "6");
+        exif.saveAttributes();
+        byte[] before = digest(source);
+        scenario.onActivity(a -> {
+            a.api.setTakePhotoOptions(new TakePhotoOptions.Builder().setCorrectImage(true).create());
+            startCamera(a, source);
+            a.api.onActivityResult(a.code, Activity.RESULT_OK, null);
+            assertTrue(a.callbacks.isEmpty());
+            a.api.onPickFromGallery();
+            a.api.onActivityResult(a.code, Activity.RESULT_CANCELED, null);
+        });
+        expect("cancel");
+        assertArrayEquals(before, digest(source));
+    }
+
+    @Test public void cameraRejectsMislabeledBytes() throws Exception {
+        transparentPng(Uri.fromFile(source));
+        byte[] before = digest(source);
+        scenario.onActivity(a -> {
+            a.api.setTakePhotoOptions(new TakePhotoOptions.Builder().setCorrectImage(true).create());
+            startCamera(a, source);
+            a.api.onActivityResult(a.code, Activity.RESULT_OK, null);
+        });
+        expect("fail");
+        assertTrue(host.callbackOnMain);
         assertArrayEquals(before, digest(source));
     }
 

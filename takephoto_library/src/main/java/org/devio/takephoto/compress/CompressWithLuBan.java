@@ -51,6 +51,11 @@ public class CompressWithLuBan implements CompressImage {
                     if (image == null || image.getOriginalPath() == null) throw new IOException("Missing photo");
                     File input = new File(image.getOriginalPath());
                     if (!input.isFile() || input.length() == 0) throw new IOException("Empty photo");
+                    File preserved = ImageEncoder.encode(context, input, width, height, maxBytes, encoder, true);
+                    if (preserved != null) {
+                        files.add(preserved);
+                        continue;
+                    }
                     File target = TFileUtils.createPhotoFile(context);
                     if (target == null) throw new IOException("Photo cache unavailable");
                     files.add(target);
@@ -132,7 +137,9 @@ public class CompressWithLuBan implements CompressImage {
         double scale = 1.0;
         if (width > 0) scale = Math.min(scale, (double) width / bounds.outWidth);
         if (height > 0) scale = Math.min(scale, (double) height / bounds.outHeight);
-        if (scale >= 1 && (maxBytes <= 0 || target.length() <= maxBytes)) return;
+        // Luban may retain a PNG staging format even when its rename callback requests .jpg.
+        if ("image/jpeg".equals(bounds.outMimeType) && scale >= 1
+            && (maxBytes <= 0 || target.length() <= maxBytes)) return;
         int targetWidth = Math.max(1, (int) (bounds.outWidth * scale));
         int targetHeight = Math.max(1, (int) (bounds.outHeight * scale));
         // Sample before scaling, keeping at least the requested resolution on both axes.

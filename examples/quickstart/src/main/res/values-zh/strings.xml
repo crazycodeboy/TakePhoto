@@ -1,6 +1,6 @@
 <resources>
     <string name="title">压缩一张照片</string>
-    <string name="subtitle">JPEG 格式 · 最大 64 KiB · 仅在本机处理</string>
+    <string name="subtitle">最大 64 KiB · 仅在本机处理</string>
     <string name="preview">图片预览</string>
     <string name="before">输入文件</string>
     <string name="after">压缩结果</string>
@@ -11,5 +11,5 @@
     <string name="failed">无法在大小限制内生成图片，请换一张再试。</string>
     <string name="cancel">已取消，保留上一次的结果。</string>
     <string name="sample">示例插画 · %1$d × %2$d 像素</string>
-    <string name="ready">JPEG 已生成 · %1$d × %2$d 像素</string>
+    <string name="ready">%3$s 已生成 · %1$d × %2$d 像素</string>
 </resources>

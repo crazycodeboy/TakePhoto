@@ -52,10 +52,11 @@ public class ImageRotateUtil {
             Matrix matrix = orientationTransform(imagePath);
             if (matrix.isIdentity()) return path;
             rotated = transform(imagePath, matrix);
-            output = PhotoFiles.createOutput(context.getCacheDir());
+            boolean png = imagePath.toLowerCase(java.util.Locale.ROOT).endsWith(".png");
+            output = TFileUtils.createPhotoFile(context, png ? ".png" : ".jpg");
             FileOutputStream stream = new FileOutputStream(output);
             try {
-                if (!rotated.compress(Bitmap.CompressFormat.JPEG, 100, stream)) {
+                if (!rotated.compress(png ? Bitmap.CompressFormat.PNG : Bitmap.CompressFormat.JPEG, 100, stream)) {
                     throw new IOException("Rotation encoding failed");
                 }
             } finally {

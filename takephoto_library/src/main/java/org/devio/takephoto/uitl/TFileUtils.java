@@ -21,6 +21,14 @@ public class TFileUtils {
         return createPhotoFile(context);
     }
 
+    /** Allocate a separate target for a format that must survive compression. */
+    public static File createPhotoFile(Context context, String suffix) throws IOException {
+        if (!".png".equals(suffix) && !".gif".equals(suffix) && !".jpg".equals(suffix)) {
+            throw new IOException("Unsupported output format");
+        }
+        return File.createTempFile("photo-", suffix, PhotoFiles.directory(context.getCacheDir()));
+    }
+
     /** Allocate an empty app-owned JPEG destination inside the FileProvider scope. */
     public static File createPhotoFile(Context context) {
         try {

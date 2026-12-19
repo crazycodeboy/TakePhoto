@@ -27,6 +27,7 @@ public final class MainActivity extends TakePhotoActivity {
     private long lastInputBytes;
     private boolean illustration;
     private boolean waitingForResult;
+    private int previewRequest;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -41,7 +42,8 @@ public final class MainActivity extends TakePhotoActivity {
             waitingForResult = state.getBoolean("waiting");
             String output = state.getString("output");
             if (output != null && new File(output).isFile()) {
-                show(state.getLong("bytes"), output, state.getBoolean("sample"));
+                show(state.getLong("bytes"), output, state.getBoolean("sample"), null);
+                return;
             }
         }
         if (waitingForResult) busy(true);
@@ -80,11 +82,7 @@ public final class MainActivity extends TakePhotoActivity {
             return;
         }
         File input = new File(image.getOriginalPath());
-        show(input.length(), image.getCompressPath(), false);
-        // Discard only the disposable copy made for this demonstration.
-        if (!isDestroyed() && image.getCompressPath().equals(lastOutput)) {
-            TFileUtils.removeAfterSuccess(input.getPath(), lastOutput);
-        }
+        show(input.length(), image.getCompressPath(), false, input);
         capture = null;
         waitingForResult = false;
     }
@@ -127,7 +125,7 @@ public final class MainActivity extends TakePhotoActivity {
             @Override public void onCompressSuccess(String output) {
                 long bytes = input.length();
                 input.delete();
-                show(bytes, output, true);
+                show(bytes, output, true, null);
             }
 
             @Override public void onCompressFailed(String path, String message) {
@@ -137,9 +135,27 @@ public final class MainActivity extends TakePhotoActivity {
         });
     }
 
-    private void show(long bytes, String output, boolean sample) {
+    private void show(long bytes, String output, boolean sample, File disposable) {
         if (isDestroyed()) return;
-        Bitmap bitmap = BitmapFactory.decodeFile(output);
+        busy(true);
+        int request = ++previewRequest;
+        new Thread(() -> {
+            BitmapFactory.Options options = new BitmapFactory.Options();
+            // The preview displays a GIF's first frame. The output keeps the full animation.
+            Bitmap bitmap = BitmapFactory.decodeFile(output, options);
+            String format = options.outMimeType == null ? "" :
+                options.outMimeType.substring(options.outMimeType.lastIndexOf('/') + 1).toUpperCase(Locale.ROOT);
+            runOnUiThread(() -> {
+                if (isDestroyed() || request != previewRequest) {
+                    if (bitmap != null) bitmap.recycle();
+                    return;
+                }
+                display(bytes, output, sample, bitmap, format, disposable);
+            });
+        }, "TakePhoto-preview").start();
+    }
+
+    private void display(long bytes, String output, boolean sample, Bitmap bitmap, String format, File disposable) {
         if (bitmap == null) {
             finishWith(R.string.failed);
             return;
@@ -147,12 +163,14 @@ public final class MainActivity extends TakePhotoActivity {
         ((ImageView) findViewById(R.id.photo)).setImageBitmap(bitmap);
         setSize(R.id.inputBytes, bytes);
         setSize(R.id.outputBytes, new File(output).length());
-        status.setText(getString(sample ? R.string.sample : R.string.ready, bitmap.getWidth(), bitmap.getHeight()));
+        status.setText(sample ? getString(R.string.sample, bitmap.getWidth(), bitmap.getHeight())
+            : getString(R.string.ready, bitmap.getWidth(), bitmap.getHeight(), format));
+        if (disposable != null) TFileUtils.removeAfterSuccess(disposable.getPath(), output);
         if (lastOutput != null && !lastOutput.equals(output)) new File(lastOutput).delete();
         lastOutput = output;
         lastInputBytes = bytes;
         illustration = sample;
-        busy(false);
+        busy(waitingForResult);
     }
 
     private void setSize(int id, long bytes) {

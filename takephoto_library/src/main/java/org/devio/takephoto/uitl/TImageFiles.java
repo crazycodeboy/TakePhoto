@@ -13,7 +13,6 @@ import android.widget.Toast;
 import org.devio.takephoto.model.TException;
 import org.devio.takephoto.model.TExceptionType;
 
-import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -35,31 +34,25 @@ public class TImageFiles {
      * @param bitmap
      */
     public static void writeToFile(Bitmap bitmap, Uri imageUri) {
-        if (bitmap == null) {
-            return;
-        }
-        File file = new File(imageUri.getPath());
-        ByteArrayOutputStream bos = new ByteArrayOutputStream();
-        bitmap.compress(Bitmap.CompressFormat.JPEG, 100, bos);
-        FileOutputStream fos = null;
+        if (bitmap == null || imageUri == null || imageUri.getPath() == null) return;
+        File file = new File(imageUri.getPath()).getAbsoluteFile();
+        String name = file.getName().toLowerCase(java.util.Locale.ROOT);
+        Bitmap.CompressFormat format;
+        if (name.endsWith(".png")) format = Bitmap.CompressFormat.PNG;
+        else if (name.endsWith(".jpg") || name.endsWith(".jpeg")) format = Bitmap.CompressFormat.JPEG;
+        else return;
+        File stage = null;
         try {
-            fos = new FileOutputStream(file);
-            fos.write(bos.toByteArray());
-            bos.flush();
-            fos.flush();
-        } catch (java.io.IOException e) {
-            e.printStackTrace();
-        } finally {
-            if (fos != null) {
-                try {
-                    fos.close();
-                    if (bos != null) {
-                        bos.close();
-                    }
-                } catch (IOException e) {
-                    e.printStackTrace();
-                }
+            stage = File.createTempFile("takephoto-write-", ".tmp", file.getParentFile());
+            try (FileOutputStream stream = new FileOutputStream(stage)) {
+                if (!bitmap.compress(format, 100, stream)) throw new IOException("Encoding failed");
             }
+            if (stage.length() == 0 || !stage.renameTo(file)) throw new IOException("Cannot save photo");
+            stage = null;
+        } catch (IOException e) {
+            Log.e(TAG, "Cannot write photo");
+        } finally {
+            if (stage != null) stage.delete();
         }
     }
 

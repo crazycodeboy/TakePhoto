@@ -2,6 +2,8 @@
 
 [LargePhotoTest](../../takephoto_library/src/androidTest/java/org/devio/takephoto/LargePhotoTest.java) 使用合成 JPEG，不需要图库权限。默认设备测试使用 2306 × 1538 的非整块尺寸检查方向、图像边界、原图摘要和缓存清理。较大的输入需要显式选择，建议在专用模拟器上运行。
 
+`camera` 的 `mainMs` 只计入调用 `onActivityResult` 到该方法返回的时间，`totalMs` 一直计到收到结果。表盘精度为毫秒，0 表示未跨过计时刻度。用 `deferred=1` 和 `mainCallback=true` 检查异步交付。模拟器耗时随负载波动，不能据此推算真机帧率。
+
 ## 复现
 
 先按[设备测试说明](README.md#android-verification)准备 Android SDK 与模拟器。以下命令假设只有一台测试设备在线。Windows 下用 gradlew.bat 替代 ./gradlew。
@@ -15,6 +17,7 @@ adb install -r -t takephoto_library/build/outputs/apk/androidTest/debug/takephot
 
 ```sh
 adb shell am instrument -w -e class org.devio.takephoto.LargePhotoTest -e photoCase seed org.devio.takephoto.test/androidx.test.runner.AndroidJUnitRunner
+adb shell am instrument -w -e class org.devio.takephoto.LargePhotoTest -e photoCase camera org.devio.takephoto.test/androidx.test.runner.AndroidJUnitRunner
 adb shell am instrument -w -e class org.devio.takephoto.LargePhotoTest -e photoCase rotate org.devio.takephoto.test/androidx.test.runner.AndroidJUnitRunner
 adb shell am instrument -w -e class org.devio.takephoto.LargePhotoTest -e photoCase encode org.devio.takephoto.test/androidx.test.runner.AndroidJUnitRunner
 adb shell am instrument -w -e class org.devio.takephoto.LargePhotoTest -e photoCase sample org.devio.takephoto.test/androidx.test.runner.AndroidJUnitRunner
@@ -25,6 +28,7 @@ adb shell am instrument -w -e class org.devio.takephoto.LargePhotoTest -e photoC
 
 | 模式 | 检查内容 |
 |---|---|
+| camera | 在主线程重放拍照成功并开启方向校正。主线程应先返回，再在主线程单次交付校正副本。原文件摘要不变 |
 | rotate | EXIF 方向 6，旋转后交换宽高、保持像素总数，检查亮暗区域及条带交界 |
 | encode | 内置压缩关闭像素及质量限制，保留输入宽高 |
 | sample | 内置压缩最长边 1600 像素，文件不超过 256 KiB |

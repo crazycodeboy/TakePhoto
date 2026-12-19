@@ -2,11 +2,7 @@ package org.devio.takephoto.compress;
 
 import android.content.Context;
 import android.graphics.Bitmap;
-import android.graphics.Bitmap.Config;
-import android.graphics.BitmapFactory;
 import android.os.Handler;
-
-import org.devio.takephoto.uitl.TFileUtils;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -31,44 +27,19 @@ public class CompressImageUtil {
     }
 
     public void compress(final String imagePath, final CompressListener listener) {
-        new Thread(new Runnable() {
-            @Override
-            public void run() {
-                File output = null;
-                Bitmap bitmap = null;
-                boolean success = false;
-                try {
-                    bitmap = config.isEnablePixelCompress()
-                        ? decodeSampled(imagePath) : BitmapFactory.decodeFile(imagePath);
-                    if (bitmap == null) {
-                        throw new IOException("Cannot decode photo");
-                    }
-                    output = TFileUtils.getPhotoCacheDir(context, new File(imagePath));
-                    if (output == null) {
-                        throw new IOException("Photo cache unavailable");
-                    }
-                    writeJpeg(bitmap, output);
-                    success = true;
-                } catch (IOException | RuntimeException | OutOfMemoryError e) {
-                    // Do not expose a partially written image to callers.
-                    if (output != null) {
-                        try {
-                            output.delete();
-                        } catch (SecurityException ignored) {
-                            // The file is in our disposable cache.
-                        }
-                    }
-                } finally {
-                    // This worker owns the decode. Release it before starting the next photo.
-                    if (bitmap != null) bitmap.recycle();
-                }
-                if (success) {
-                    sendMsg(true, output.getPath(), null, listener);
-                } else {
-                    sendMsg(false, imagePath, context.getString(org.devio.takephoto.R.string.msg_compress_failed), listener);
-                }
+        new Thread(() -> {
+            File output;
+            try {
+                int side = config.isEnablePixelCompress() ? config.getMaxPixel() : Integer.MAX_VALUE;
+                int bytes = config.isEnableQualityCompress() ? config.getMaxSize() : Integer.MAX_VALUE;
+                if (side <= 0 || bytes <= 0) throw new IOException("Invalid limits");
+                output = ImageEncoder.encode(context, new File(imagePath), side, side, bytes, this, false);
+            } catch (IOException | RuntimeException | OutOfMemoryError e) {
+                sendMsg(false, imagePath, context.getString(org.devio.takephoto.R.string.msg_compress_failed), listener);
+                return;
             }
-        }).start();
+            sendMsg(true, output.getPath(), null, listener);
+        }, "TakePhoto-compress").start();
     }
 
     void writeJpeg(Bitmap bitmap, File output) throws IOException {
@@ -110,27 +81,6 @@ public class CompressImageUtil {
             size += length;
             if (size <= limit) file.write(data, offset, length);
         }
-    }
-
-    private Bitmap decodeSampled(String imgPath) {
-        BitmapFactory.Options options = new BitmapFactory.Options();
-        options.inJustDecodeBounds = true;
-        BitmapFactory.decodeFile(imgPath, options);
-        int limit = config.getMaxPixel();
-        if (limit <= 0 || options.outWidth <= 0 || options.outHeight <= 0) return null;
-
-        // Some Android decoders round a non-power-of-two sample down. A requested
-        // sample of 3 can therefore return a bitmap twice as large as expected.
-        int longest = Math.max(options.outWidth, options.outHeight);
-        int sample = 1;
-        while ((long) limit * sample < longest) {
-            if (sample > Integer.MAX_VALUE / 2) return null;
-            sample *= 2;
-        }
-        options.inJustDecodeBounds = false;
-        options.inSampleSize = sample;
-        options.inPreferredConfig = Config.ARGB_8888;
-        return BitmapFactory.decodeFile(imgPath, options);
     }
 
     private void sendMsg(final boolean isSuccess, final String imagePath, final String message, final CompressListener listener) {

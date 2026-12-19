@@ -52,6 +52,15 @@ public final class SystemPicker {
             listener.ready(null);
             return;
         }
+        copy(context, items, false, listener);
+    }
+
+    /** Only explicit crop callers can supply local files. Never open file: results from a picker. */
+    public static void copyForCrop(Context context, Uri source, Listener listener) {
+        copy(context, java.util.Collections.singletonList(source), true, listener);
+    }
+
+    private static void copy(Context context, List<Uri> items, boolean allowFile, Listener listener) {
         ContentResolver resolver = context.getContentResolver();
         File cache = context.getCacheDir();
         Handler main = new Handler(Looper.getMainLooper());
@@ -59,15 +68,11 @@ public final class SystemPicker {
             ArrayList<File> copies = new ArrayList<>();
             try {
                 for (Uri item : items) {
-                    if (!ContentResolver.SCHEME_CONTENT.equals(item.getScheme()) || cache == null) {
+                    boolean file = allowFile && ContentResolver.SCHEME_FILE.equals(item.getScheme());
+                    if ((!file && !ContentResolver.SCHEME_CONTENT.equals(item.getScheme())) || cache == null) {
                         throw new IOException("Missing content URI or cache");
                     }
-                    String mime = resolver.getType(item);
-                    String suffix = MimeTypeMap.getSingleton().getExtensionFromMimeType(mime);
-                    if (mime == null || !mime.startsWith("image/") || suffix == null || !suffix.matches("[a-zA-Z0-9]+")) {
-                        throw new IOException("Unsupported photo type");
-                    }
-                    File copy = File.createTempFile("picked-", "." + suffix, PhotoFiles.directory(cache));
+                    File copy = File.createTempFile("picked-", ".tmp", PhotoFiles.directory(cache));
                     copies.add(copy);
                     try (InputStream input = resolver.openInputStream(item);
                          FileOutputStream output = new FileOutputStream(copy)) {
@@ -79,7 +84,16 @@ public final class SystemPicker {
                     BitmapFactory.Options bounds = new BitmapFactory.Options();
                     bounds.inJustDecodeBounds = true;
                     BitmapFactory.decodeFile(copy.getPath(), bounds);
-                    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw new IOException("Invalid image");
+                    if (bounds.outWidth <= 0 || bounds.outHeight <= 0 || bounds.outMimeType == null) {
+                        throw new IOException("Invalid image");
+                    }
+                    // Providers may report the original filename even after transcoding.
+                    String suffix = "image/jpeg".equals(bounds.outMimeType) ? "jpg"
+                        : MimeTypeMap.getSingleton().getExtensionFromMimeType(bounds.outMimeType);
+                    if (suffix == null || !suffix.matches("[a-zA-Z0-9]+")) throw new IOException("Unknown format");
+                    File named = new File(copy.getParentFile(), copy.getName().replace(".tmp", "." + suffix));
+                    if (named.exists() || !copy.renameTo(named)) throw new IOException("Cannot name copy");
+                    copies.set(copies.size() - 1, named);
                 }
             } catch (IOException | RuntimeException error) {
                 for (File copy : copies) copy.delete();

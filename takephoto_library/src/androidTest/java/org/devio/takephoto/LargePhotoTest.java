@@ -12,6 +12,7 @@ import android.os.Bundle;
 import android.os.SystemClock;
 
 import androidx.test.ext.junit.runners.AndroidJUnit4;
+import androidx.test.core.app.ActivityScenario;
 import androidx.test.platform.app.InstrumentationRegistry;
 
 import org.devio.takephoto.compress.CompressConfig;
@@ -19,6 +20,9 @@ import org.devio.takephoto.compress.CompressImage;
 import org.devio.takephoto.compress.CompressImageImpl;
 import org.devio.takephoto.model.LubanOptions;
 import org.devio.takephoto.model.TImage;
+import org.devio.takephoto.model.TakePhotoOptions;
+import org.devio.takephoto.uitl.TConstant;
+import org.devio.takephoto.uitl.TFileUtils;
 import org.devio.takephoto.uitl.ImageRotateUtil;
 import org.devio.takephoto.uitl.TUriParse;
 import org.junit.Test;
@@ -101,6 +105,51 @@ public class LargePhotoTest {
         return files == null ? new HashSet<>() : new HashSet<>(Arrays.asList(files));
     }
 
+    // Measure the synchronous part of the camera callback, including the time until it
+    // yields the main looper. File preparation and test image generation are excluded.
+    private void camera(File input) throws Exception {
+        File capture = TFileUtils.createPhotoFile(context);
+        byte[] original = digest(input);
+        long[] timing = new long[3];
+        ImageFlowTest.Host[] current = new ImageFlowTest.Host[1];
+        try (ActivityScenario<ImageFlowTest.Host> scenario = ActivityScenario.launch(ImageFlowTest.Host.class)) {
+            scenario.onActivity(a -> {
+                current[0] = a;
+                a.api.setTakePhotoOptions(new TakePhotoOptions.Builder().setCorrectImage(true).create());
+                a.api.onPickFromCapture(Uri.fromFile(capture));
+            });
+            try (FileInputStream in = new FileInputStream(input);
+                 FileOutputStream out = new FileOutputStream(capture)) {
+                byte[] buffer = new byte[32768];
+                for (int n; (n = in.read(buffer)) != -1; ) out.write(buffer, 0, n);
+            }
+            scenario.onActivity(a -> {
+                timing[0] = SystemClock.elapsedRealtime();
+                a.api.onActivityResult(TConstant.RC_PICK_PICTURE_FROM_CAPTURE, android.app.Activity.RESULT_OK, null);
+                timing[1] = SystemClock.elapsedRealtime() - timing[0];
+                timing[2] = a.callbacks.isEmpty() ? 1 : 0;
+            });
+            ImageFlowTest.Host host = current[0];
+            assertEquals("ok", host.callbacks.poll(60, TimeUnit.SECONDS));
+            long total = SystemClock.elapsedRealtime() - timing[0];
+            Bundle status = new Bundle();
+            status.putString("stream", "CAMERA mainMs=" + timing[1] + " totalMs=" + total
+                + " deferred=" + timing[2] + " mainCallback=" + host.callbackOnMain + "\n");
+            InstrumentationRegistry.getInstrumentation().sendStatus(0, status);
+            File corrected = new File(host.result.getImage().getOriginalPath());
+            try {
+                assertTrue(host.callbackOnMain);
+                assertArrayEquals(original, digest(capture));
+                assertNotEquals(capture.getCanonicalFile(), corrected.getCanonicalFile());
+                assertEquals("correction must yield the main thread", 1, timing[2]);
+            } finally {
+                corrected.delete();
+            }
+        } finally {
+            capture.delete();
+        }
+    }
+
     // Run seed and each measured case in separate instrumentation processes.
     @Test public void largeJpeg() throws Exception {
         Bundle args = InstrumentationRegistry.getArguments();
@@ -112,6 +161,10 @@ public class LargePhotoTest {
         File input = new File(context.getCacheDir(), smoke ? "smoke.jpg" : stress ? "stress.jpg" : "large-test.jpg");
         if ("seed".equals(mode)) {
             generate(input, width, height);
+            return;
+        }
+        if ("camera".equals(mode)) {
+            camera(input);
             return;
         }
         if (smoke) generate(input, width, height);
@@ -153,6 +206,8 @@ public class LargePhotoTest {
                     + " sha256=" + new java.math.BigInteger(1, digest(output)).toString(16) + "\n");
                 InstrumentationRegistry.getInstrumentation().sendStatus(0, status);
             }
+            assertEquals("image/jpeg", bounds.outMimeType);
+            assertTrue(output.getName().endsWith(".jpg"));
             if (rotate || "encode".equals(mode)) {
                 assertEquals(rotate ? height : width, bounds.outWidth);
                 assertEquals(rotate ? width : height, bounds.outHeight);

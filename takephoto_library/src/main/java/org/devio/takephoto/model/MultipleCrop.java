@@ -6,6 +6,7 @@ import android.net.Uri;
 import org.devio.takephoto.uitl.TImageFiles;
 import org.devio.takephoto.uitl.TUtils;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
@@ -33,7 +34,12 @@ public class MultipleCrop {
         this.uris = uris;
         ArrayList<Uri> outUris = new ArrayList<>();
         for (Uri uri : uris) {
-            outUris.add(Uri.fromFile(TImageFiles.getTempFile(activity, uri)));//生成临时裁切输出路径
+            File target = TImageFiles.getTempFile(activity, uri);
+            String name = target.getName();
+            if (!name.toLowerCase(java.util.Locale.ROOT).endsWith(".png")) {
+                target = new File(target.getParentFile(), name.substring(0, name.lastIndexOf('.')) + ".jpg");
+            }
+            outUris.add(Uri.fromFile(target));
         }
         this.outUris = outUris;
         this.tImages = TUtils.getTImagesWithUris(outUris, fromType);

@@ -56,7 +56,21 @@ To exercise Android APIs, install JDK 17, Android SDK Platform 36 and Build Tool
 
 The [instrumentation suite](../../takephoto_library/src/androidTest/java/org/devio/takephoto/ImageFlowTest.java) controls external results while exercising Android file grants, JPEG codecs, EXIF and callback delivery. It delivers a late batch result after a new selection changes the destination. The library must discard the staged file, leave the other photo intact and report a single failure. In your app, wait for a terminal callback before reusing a TakePhoto instance.
 
-See the [build and migration guide](../../docs/android-build.md) for device coverage and the [standalone sample](../../examples/quickstart/README.md) to try the release package. After changing a cropper or theme, test the actual buttons separately. The callback suite supplies its own results.
+See the [build and migration guide](../../docs/android-build.md) for device coverage and the [standalone sample](../../examples/quickstart/README.md) to try the release package. The transparent PNG test launches the built-in cropper and presses its save action. The suite controls external camera and cropper results. Test vendor apps separately.
+
+### Format checks in this checkout
+
+Run `ImageFlowTest` on Android. The JPEG-only JVM fixtures do not establish format compatibility.
+
+| Generated input | Expected result |
+|---|---|
+| Transparent PNG named `.jpg` | Picker returns `.png`. Built-in and Luban compression preserve alpha even when sampled. An opaque PNG still produces JPEG. |
+| Two-frame GIF named `.jpg` | Both paths return a separate `.gif` with identical bytes if it fits. A size or dimension violation fails. No animation transcoding is attempted. |
+| Crop request | Use a `.png` destination to preserve alpha. Explicit `.jpg` and `.jpeg` select JPEG. GIF cropping and unsupported destination extensions fail. |
+| JPEG bytes written to a PNG crop stage | Failure leaves the existing destination intact. |
+| Impossible PNG or GIF byte limit | Failure preserves the input. PNG quality is lossless. Change the pixel limit or byte budget to retry. |
+
+Inspect the returned path and actual format before upload. A successful GIF result can have exactly the input size. The sample shows a static preview of the first frame.
 
 For an app that still ships an older copy, process a **disposable copy** of each image, keep the original and validate the actual output before upload. The source changes here do not update installed apps. If you [report a case](https://github.com/crazycodeboy/TakePhoto/issues/new), include the source version, device/API level, request sequence and compression settings. Use generated fixtures and remove private paths and metadata.
 
