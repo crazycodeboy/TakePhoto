@@ -4,6 +4,8 @@ apply plugin: 'maven-publish'
 group = 'io.github.crazycodeboy'
 version = providers.gradleProperty('takePhotoVersion').get()
 
+def centralBuild = providers.gradleProperty('takePhotoCentral').orNull == 'true'
+
 android {
     namespace 'org.devio.takephoto'
     compileSdk 36
@@ -69,10 +71,14 @@ publishing {
     }
     repositories {
         maven {
-            name = 'bundle'
-            url = layout.buildDirectory.dir('repo')
+            name = centralBuild ? 'centralStaging' : 'bundle'
+            url = layout.buildDirectory.dir(centralBuild ? 'central-staging' : 'repo')
         }
     }
+}
+
+if (centralBuild) {
+    apply from: rootProject.file('gradle/central.gradle')
 }
 
 tasks.register('releaseBundle', Zip) {
