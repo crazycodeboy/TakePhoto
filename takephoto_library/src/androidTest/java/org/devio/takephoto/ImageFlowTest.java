@@ -289,6 +289,114 @@ public class ImageFlowTest {
         expect("ok");
     }
 
+    private void truncate(File file, int missing) throws IOException {
+        try (java.io.RandomAccessFile bytes = new java.io.RandomAccessFile(file, "rw")) {
+            bytes.setLength(bytes.length() - missing);
+        }
+    }
+
+    @Test public void truncatedGalleryJpegFailsBeforeCompressionOrCorrection() throws Exception {
+        for (int missing : new int[]{1, 2, 5}) {
+            writePhoto(Uri.fromFile(source), Color.RED);
+            truncate(source, missing);
+            byte[] before = digest(source);
+            scenario.onActivity(a -> {
+                if (missing == 1) a.api.setTakePhotoOptions(
+                    new TakePhotoOptions.Builder().setCorrectImage(true).create());
+                if (missing == 2) a.api.onEnableCompress(
+                    CompressConfig.ofLuban(new LubanOptions.Builder().setMaxSize(8192).create()), false);
+                if (missing == 5) a.api.onEnableCompress(CompressConfig.ofDefaultConfig(), false);
+                a.api.onPickFromGallery();
+                a.api.onActivityResult(a.code, Activity.RESULT_OK,
+                    new Intent().setData(TUriParse.getUriForFile(a, source)));
+            });
+            expect("fail");
+            assertTrue(host.callbackOnMain);
+            assertTrue(host.failure.getImages().isEmpty());
+            assertArrayEquals(before, digest(source));
+        }
+    }
+
+    @Test public void brokenBatchRollsBackCopiesAtEveryPosition() throws Exception {
+        File third = org.devio.takephoto.uitl.TFileUtils.createPhotoFile(host);
+        try {
+            writePhoto(Uri.fromFile(third), Color.GREEN);
+            truncate(source, 5);
+            File[] files = {source, target, third};
+            java.util.Set<String> before = new java.util.HashSet<>(Arrays.asList(source.getParentFile().list()));
+            for (int offset = 0; offset < 3; offset++) {
+                ClipData clip = ClipData.newRawUri("first", TUriParse.getUriForFile(host, files[offset]));
+                for (int i = 1; i < 3; i++) {
+                    clip.addItem(new ClipData.Item(TUriParse.getUriForFile(host, files[(i + offset) % 3])));
+                }
+                Intent data = new Intent();
+                data.setClipData(clip);
+                scenario.onActivity(a -> {
+                    a.api.onPickMultiple(3);
+                    a.api.onActivityResult(a.code, Activity.RESULT_OK, data);
+                });
+                expect("fail");
+                assertTrue(host.failure.getImages().isEmpty());
+                assertEquals(before, new java.util.HashSet<>(Arrays.asList(source.getParentFile().list())));
+            }
+        } finally {
+            third.delete();
+        }
+    }
+
+    @Test public void pickerIgnoresEmbeddedEndMarkerAndAllowsMotionTrailer() throws Exception {
+        byte[] jpeg = new byte[(int) source.length()];
+        try (java.io.DataInputStream in = new java.io.DataInputStream(new FileInputStream(source))) {
+            in.readFully(jpeg);
+        }
+        for (boolean whole : new boolean[]{false, true}) {
+            try (FileOutputStream out = new FileOutputStream(source)) {
+                out.write(jpeg, 0, 2);
+                out.write(new byte[]{(byte) 0xff, (byte) 0xef, 0, 6, (byte) 0xff, (byte) 0xd8,
+                    (byte) 0xff, (byte) 0xd9}); // APP15 with an embedded JPEG
+                out.write(jpeg, 2, jpeg.length - (whole ? 2 : 4));
+                if (whole) out.write(new byte[]{0, 1, 2, 3});
+            }
+            scenario.onActivity(a -> {
+                a.api.onPickFromDocuments();
+                a.api.onActivityResult(a.code, Activity.RESULT_OK,
+                    new Intent().setData(TUriParse.getUriForFile(a, source)));
+            });
+            expect(whole ? "ok" : "fail");
+            if (whole) {
+                File result = new File(host.result.getImage().getOriginalPath());
+                assertArrayEquals(digest(source), digest(result));
+                assertTrue(result.delete());
+            }
+        }
+    }
+
+    @Test public void finishWhileCompressingReleasesWindowWithoutCallback() throws Exception {
+        scenario.onActivity(a -> a.api.onEnableCompress(CompressConfig.ofDefaultConfig(), true));
+        writePhoto(startCrop(false), Color.GREEN);
+        java.lang.reflect.Field progress = TakePhotoImpl.class.getDeclaredField("progress");
+        progress.setAccessible(true);
+        android.app.ProgressDialog[] shown = new android.app.ProgressDialog[1];
+        scenario.onActivity(a -> {
+            // The crop return shows the dialog synchronously. Finish before the worker can notify.
+            a.api.onActivityResult(a.code, Activity.RESULT_OK, null);
+            try {
+                shown[0] = (android.app.ProgressDialog) progress.get(a.api);
+            } catch (IllegalAccessException e) {
+                throw new AssertionError(e);
+            }
+            assertTrue(shown[0].isShowing());
+            a.finish();
+        });
+        scenario.close();
+        scenario = null;
+        assertTrue(host.isDestroyed());
+        assertFalse(shown[0].isShowing());
+        assertNull(progress.get(host.api));
+        assertNull(host.callbacks.poll(200, TimeUnit.MILLISECONDS));
+        assertTrue(target.length() > 0);
+    }
+
     private Uri startCrop(boolean compress) {
         scenario.onActivity(a -> {
             if (compress) a.api.onEnableCompress(CompressConfig.ofDefaultConfig(), false);

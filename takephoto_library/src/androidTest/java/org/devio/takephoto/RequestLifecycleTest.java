@@ -15,6 +15,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 
 import org.devio.takephoto.app.TakePhotoFragment;
+import org.devio.takephoto.app.TakePhotoImpl;
 import org.devio.takephoto.compress.CompressConfig;
 import org.devio.takephoto.compress.CompressImage;
 import org.devio.takephoto.compress.CompressImageImpl;
@@ -398,10 +399,51 @@ public class RequestLifecycleTest {
         int code;
         final LinkedBlockingQueue<String> callbacks = new LinkedBlockingQueue<>();
 
-        @Override public void startActivityForResult(Intent intent, int requestCode) { code = requestCode; }
+        Uri output;
+        @Override public void startActivityForResult(Intent intent, int requestCode) {
+            code = requestCode;
+            output = intent.getParcelableExtra(android.provider.MediaStore.EXTRA_OUTPUT);
+        }
         @Override public void takeSuccess(TResult result) { callbacks.add(result.getImage().getOriginalPath()); }
         @Override public void takeFail(TResult result, String message) { callbacks.add("fail"); }
         @Override public void takeCancel() { callbacks.add("cancel"); }
+    }
+
+    @Test public void removingFragmentDismissesLubanProgressBeforeHostExit() throws Exception {
+        try (ActivityScenario<FragmentHost> fragments = ActivityScenario.launch(FragmentHost.class)) {
+            PickerFragment[] owner = new PickerFragment[1];
+            TakePhotoImpl[] api = new TakePhotoImpl[1];
+            java.lang.reflect.Field progress = TakePhotoImpl.class.getDeclaredField("progress");
+            progress.setAccessible(true);
+            fragments.onActivity(a -> {
+                owner[0] = a.picker();
+                api[0] = new TakePhotoImpl(owner[0], owner[0]);
+                api[0].onEnableCompress(
+                    CompressConfig.ofLuban(new LubanOptions.Builder().setMaxSize(8192).create()), true);
+                try {
+                    api[0].onCrop(Uri.fromFile(source), Uri.fromFile(first), crop);
+                } catch (Exception e) {
+                    throw new AssertionError(e);
+                }
+            });
+            write(owner[0].output, Color.GREEN);
+            fragments.onActivity(a -> {
+                PickerFragment f = owner[0];
+                api[0].onActivityResult(f.code, Activity.RESULT_OK, null);
+                try {
+                    android.app.ProgressDialog shown = (android.app.ProgressDialog) progress.get(api[0]);
+                    assertTrue(shown.isShowing());
+                    a.getSupportFragmentManager().beginTransaction().remove(f).commitNow();
+                    assertFalse(shown.isShowing());
+                    assertNull(progress.get(api[0]));
+                } catch (IllegalAccessException e) {
+                    throw new AssertionError(e);
+                }
+                assertFalse(a.isFinishing());
+            });
+            assertNull(owner[0].callbacks.poll(300, TimeUnit.MILLISECONDS));
+            assertTrue(first.length() > 0);
+        }
     }
 
     @Test public void fragmentRecreationDeliversOnlyToNewOwner() throws Exception {
@@ -454,6 +496,25 @@ public class RequestLifecycleTest {
 
     private Set<String> files() {
         return new HashSet<>(Arrays.asList(source.getParentFile().list()));
+    }
+
+    @Test public void directCompressionDoesNotRequireCallerLooper() throws Exception {
+        assertNull(android.os.Looper.myLooper());
+        for (CompressConfig config : new CompressConfig[]{CompressConfig.ofDefaultConfig(),
+            CompressConfig.ofLuban(new LubanOptions.Builder().setMaxSize(16384).create())}) {
+            TImage input = TImage.of(source.getPath(), TImage.FromType.OTHER);
+            LinkedBlockingQueue<String> events = new LinkedBlockingQueue<>();
+            CompressImageImpl.of(host, config, new ArrayList<>(Arrays.asList(input)), new CompressImage.CompressListener() {
+                @Override public void onCompressSuccess(ArrayList<TImage> images) {
+                    events.add(android.os.Looper.myLooper() == android.os.Looper.getMainLooper() ? "main" : "worker");
+                }
+                @Override public void onCompressFailed(ArrayList<TImage> images, String reason) {
+                    events.add("failed");
+                }
+            }).compress();
+            assertEquals("main", events.poll(5, TimeUnit.SECONDS));
+            assertTrue(new File(input.getCompressPath()).delete());
+        }
     }
 
     @Test public void failedBatchRollsBackOnlyItsOwnOutputs() throws Exception {

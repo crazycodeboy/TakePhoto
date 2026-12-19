@@ -78,6 +78,7 @@ public class TakePhotoImpl implements TakePhoto {
     private ArrayList<TImage> compressing;
     private boolean ownsPickerBatch;
     private ProgressDialog progress;
+    private ProgressCleanup progressCleanup;
     private CompressConfig nextConfig;
     private TakePhotoOptions nextOptions;
     private boolean nextDialog;
@@ -844,6 +845,12 @@ public class TakePhotoImpl implements TakePhoto {
         boolean discardCapture = !compressConfig.isEnableReserveRaw();
         if (showCompressDialog) {
             progress = TUtils.showProgressDialog(activity, activity.getString(org.devio.takephoto.R.string.tip_compress));
+            if (progress != null) {
+                progressCleanup = new ProgressCleanup(activity, contextWrap.getFragment(), () -> {
+                    // A stale observer must never cancel the next request or its dialog.
+                    if (generation == selectionGeneration) clearParams();
+                });
+            }
         }
         CompressImageImpl.of(activity, compressConfig, result.getImages(), new CompressImage.CompressListener() {
             @Override public void onCompressSuccess(ArrayList<TImage> images) {
@@ -886,10 +893,14 @@ public class TakePhotoImpl implements TakePhoto {
     }
 
     private void dismissProgress() {
+        if (progressCleanup != null) {
+            progressCleanup.unregister();
+            progressCleanup = null;
+        }
         if (progress != null) {
-            Activity activity = contextWrap.getActivity();
-            if (activity != null && !activity.isDestroyed()) progress.dismiss();
+            ProgressDialog dialog = progress;
             progress = null;
+            dialog.dismiss();
         }
     }
 

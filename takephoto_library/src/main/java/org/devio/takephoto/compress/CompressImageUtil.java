@@ -3,6 +3,7 @@ package org.devio.takephoto.compress;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.os.Handler;
+import android.os.Looper;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -19,7 +20,7 @@ import java.io.OutputStream;
 public class CompressImageUtil {
     private final CompressConfig config;
     private final Context context;
-    private final Handler mhHandler = new Handler();
+    private final Handler mhHandler = new Handler(Looper.getMainLooper());
 
     public CompressImageUtil(Context context, CompressConfig config) {
         this.context = context;

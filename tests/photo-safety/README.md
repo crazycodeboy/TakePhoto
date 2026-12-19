@@ -51,7 +51,7 @@ For peak process memory, output dimensions and byte limits, run the [large JPEG 
 
 The suite uses Java ImageIO for JPEG I/O. It substitutes Android collaborators, runs posted callbacks immediately and uses file URIs plus a simulated content provider. It does not exercise Android codecs or sampling, real providers, permissions, the real main thread, process death, UI, external crop applications, EXIF correction or Luban. A green run cannot certify an APK, AAR or target SDK.
 
-To exercise Android APIs, install JDK 17, Android SDK Platform 36 and Build Tools 35.0.0. Use a dedicated emulator. The 5.0.3 matrix covers API 33, 34, 35 and 36. Run the following from the repository root. Use `gradlew.bat` on Windows.
+To exercise Android APIs, install JDK 17, Android SDK Platform 36 and Build Tools 35.0.0. Use a dedicated emulator. The [5.0.4 checks](../../docs/releases/5.0.4.md) include dialog teardown and truncated JPEGs. The test matrix covers API 33, 34, 35 and 36. Run the following from the repository root. Use `gradlew.bat` on Windows.
 
 ```sh
 ./gradlew :takephoto_library:assembleRelease :simple:assembleDebug
@@ -81,7 +81,7 @@ and [large JPEG tests](large-jpeg.md) for separate checks.
 With JDK 17 and Node.js 20+, compare two AARs in release order.
 
 ```sh
-node tests/photo-safety/check-api.mjs takephoto-5.0.2.aar takephoto-5.0.3.aar
+node tests/photo-safety/check-api.mjs takephoto-5.0.3.aar takephoto-5.0.4.aar
 ```
 
 Review added declarations and investigate any missing public or protected declarations,
