@@ -45,6 +45,6 @@ configuration caching. No Central token is needed. Run the ordinary
    Follow the [Portal upload guide](https://central.sonatype.org/publish/publish-portal-upload/).
    Review validation results and coordinates before clicking Publish.
    Drop incorrect deployments. Published versions are immutable.
-4. After publication, test a fresh consumer with only `google()` and
-   `mavenCentral()`, removing the example's local repository filter.
+4. After publication, run the [Central-only sample check](../examples/quickstart/README.md)
+   with `-PtakePhotoFromCentral=true --refresh-dependencies` to skip the local repository.
    Update installation instructions once dependency resolution succeeds.

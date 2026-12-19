@@ -1,16 +1,37 @@
 # TakePhoto 5.0.1 Quickstart
 
-**Android 5.0+ · AndroidX · Java · JDK 17 · Android SDK 36 · Build Tools 35.0.0**
+Android 5.0+ · AndroidX · Java · JDK 17 · Android SDK 36 · Build Tools 35.0.0
 
-解压 GitHub Release 的示例包，打开 `TakePhotoQuickstart` 目录，连接测试设备后运行 `./gradlew installDebug`。Windows 使用 `gradlew.bat installDebug`。首次构建需联网。启动 TakePhoto 后会自动绘制一张插画，并展示输入文件、JPEG 输出的真实大小和像素尺寸。可以重新运行、选图或调用系统相机。仅保存在缓存中，示例没有上传功能。压缩上限为 64 KiB，无法满足时会显示失败。请用可丢弃的测试照片。
+## 用示例图检查压缩 / Try a generated picture
 
-Open the extracted `TakePhotoQuickstart` folder in Android Studio, or set `ANDROID_HOME` and run `./gradlew installDebug`. Use `gradlew.bat` on Windows. Start TakePhoto on the device. It draws an original landscape and measures its JPEG conversion locally. No personal photo is needed. The size limit is a ceiling, so a small input can grow. A failed request never authorizes an upload.
+在 TakePhoto 源码根目录执行以下命令。第一步生成本地 Maven 仓库，第二步编译独立示例。Windows 使用 `gradlew.bat`。
 
-The release ZIP contains the TakePhoto Maven repository. The initial build still downloads Gradle, AndroidX and other dependencies from their upstream repositories. To build this example from a Git clone, start at the root of TakePhoto.
+From a source checkout, build the local repository first. The sample consumes
+`com.geekailab:takephoto:5.0.1` as a Maven dependency, without a project link.
 
 ```sh
 ./gradlew :takephoto_library:releaseBundle
 ./gradlew -p examples/quickstart assembleDebug assembleRelease
 ```
 
-See [MainActivity](src/main/java/org/devio/takephoto/quickstart/MainActivity.java) for request setup and result handling. The release build runs R8 and is unsigned. See the [integration guide](https://github.com/crazycodeboy/TakePhoto/blob/v5.0.1/docs/android-build.md) for Gradle settings and 4.x migration.
+如果已解压独立示例 ZIP，直接打开 `TakePhotoQuickstart`。在该目录连接测试设备后运行 `./gradlew installDebug`。ZIP 自带 TakePhoto，首次构建仍需联网下载 Gradle 和 AndroidX 等依赖。
+
+From an extracted ZIP, run `./gradlew installDebug` inside `TakePhotoQuickstart`.
+Launch the app to see the generated landscape, dimensions and measured JPEG size.
+Try the camera or picker with disposable photos. The app does not upload images.
+The release build uses R8 and is unsigned.
+
+启动应用会在本机绘制插画。对比输入和输出的尺寸、字节数，点“重新运行示例”再次测试。64 KiB 是上限，小图转换成 JPEG 后可能增大。无法满足上限时会显示失败。
+
+## 仅验证线上依赖 / Check Maven Central after publication
+
+5.0.1 尚未公开发布。发布后，在解压的示例目录执行下面的命令。此选项跳过本地仓库，即使 ZIP 自带 AAR，也不会用它代替线上版本。
+
+Run this **after publication** to disable the local TakePhoto repository.
+For a source checkout, add `-p examples/quickstart` after `./gradlew`.
+
+```sh
+./gradlew -PtakePhotoFromCentral=true --refresh-dependencies assembleDebug assembleRelease
+```
+
+[MainActivity](src/main/java/org/devio/takephoto/quickstart/MainActivity.java) · [Integration and migration](https://github.com/crazycodeboy/TakePhoto/blob/master/docs/android-build.md)

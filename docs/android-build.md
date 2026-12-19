@@ -1,4 +1,4 @@
-# TakePhoto 5.0.0 接入与迁移
+# TakePhoto 5.x 接入与迁移
 
 [首页](../README.md) · [4.x 风险排查](migration.md) · [完整示例](../examples/quickstart/src/main/java/org/devio/takephoto/quickstart/MainActivity.java) · [发布页与校验文件](https://github.com/crazycodeboy/TakePhoto/releases/tag/v5.0.0)
 
@@ -6,11 +6,21 @@
 
 ## 先跑起来
 
+**5.0.1 待发布**　从[独立示例说明](../examples/quickstart/README.md)运行本地构建，或查看[批量裁剪修复与升级说明](releases/5.0.1.md)。
+
+**5.0.0 已发布**
+
 下载[独立示例 ZIP](https://github.com/crazycodeboy/TakePhoto/releases/download/v5.0.0/takephoto-5.0.0-quickstart.zip)，核对发布页的 `SHA256SUMS.txt` 后解压。用 Android Studio 打开 `TakePhotoQuickstart`，选择 JDK 17、Android SDK Platform 36 和 Build Tools 35.0.0。也可以设置 `JAVA_HOME` 与 `ANDROID_HOME`，连接测试设备后在这个目录执行 `./gradlew installDebug`。Windows 请用 `gradlew.bat`。
 
 首次构建需要网络。打开 TakePhoto，应用会在本机生成一张插画。用“重新运行示例”检查 JPEG 是否符合 64 KiB 上限，或用“选择照片”和“拍照”测试回调。输入已经很小时，转换为 JPEG 可能增大文件。实际字节数与像素尺寸以设备为准。
 
 ## Add to an Android app
+
+### 5.0.1 · Pending publication
+
+For now, use the [source example](../examples/quickstart/README.md). After publication, keep `google()` and `mavenCentral()` in dependency resolution settings and add `implementation("com.geekailab:takephoto:5.0.1")` to the app module. Replace the 5.0.0 dependency and remove its dedicated local repository. Do not keep both coordinates. The Java package is unchanged.
+
+### 5.0.0 · GitHub ZIP
 
 Use AndroidX and minSdk 21+. Download the [Maven ZIP](https://github.com/crazycodeboy/TakePhoto/releases/download/v5.0.0/takephoto-5.0.0-maven.zip), verify its [SHA-256](https://github.com/crazycodeboy/TakePhoto/releases/download/v5.0.0/SHA256SUMS.txt) and extract `takephoto-repo/` next to `settings.gradle` or `settings.gradle.kts`. Add the repository below to the existing repositories block, then add the dependency to the app module. The coordinate resolves from the extracted repository. TakePhoto 5.0.0 is not on Maven Central. Keep Google Maven and Maven Central for transitive dependencies.
 
@@ -87,7 +97,7 @@ private void capturePhoto() {
 
 用 `MultipleCrop.of(inputs, activity, TImage.FromType.OTHER)` 让库为每项分配独立的临时路径。系统多选裁剪入口已使用自动分配。自行指定输出时，给每一项创建新文件，所有目标互不重复且避开整批输入。发起请求后不要再修改传入的列表。成功时从回调的 `TResult.getImages()` 读取结果。
 
-**当前源码的额外检查**　启动第一张裁剪前，库会复制列表并比较本地文件和 TakePhoto FileProvider URI 对应的规范路径。发现输入输出冲突或重复目标时整批回调一次 `takeFail`。同一张原图可以裁两次，只要输出各自独立。第三方内容 URI 可能无法映射到本地路径，仍应始终使用新目标。这项检查尚未包含在 5.0.0 下载包中。
+**5.0.1 的额外检查**　启动第一张裁剪前，库会复制列表并比较本地文件和 TakePhoto FileProvider URI 对应的规范路径。发现输入输出冲突或重复目标时整批回调一次 `takeFail`。同一张原图可以裁两次，只要输出各自独立。第三方内容 URI 可能无法映射到本地路径，仍应始终使用新目标。这项检查尚未包含在 5.0.0 下载包中。
 
 用 [ImageFlowTest](../takephoto_library/src/androidTest/java/org/devio/takephoto/ImageFlowTest.java) 的 `batchCannotOverwriteTheNextInputThroughAProviderAlias` 可复现。测试用程序生成红、蓝两张 JPEG，把蓝图的 TakePhoto 内容 URI 设为红图的输出，用 SHA-256 核对原图。请勿用个人照片测试覆盖行为。
 
