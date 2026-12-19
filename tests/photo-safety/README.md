@@ -49,7 +49,7 @@ For peak process memory, output dimensions and byte limits, run the [large JPEG 
 
 The suite uses Java ImageIO for JPEG I/O. It substitutes Android collaborators, runs posted callbacks immediately and uses file URIs plus a simulated content provider. It does not exercise Android codecs or sampling, real providers, permissions, the real main thread, process death, UI, external crop applications, EXIF correction or Luban. A green run cannot certify an APK, AAR or target SDK.
 
-To exercise Android APIs, install JDK 17, Android SDK Platform 36 and Build Tools 35.0.0. Start an API 21, 35 or 36 emulator. Run the following from the repository root. Use `gradlew.bat` on Windows.
+To exercise Android APIs, install JDK 17, Android SDK Platform 36 and Build Tools 35.0.0. Use a dedicated emulator. The 5.0.2 matrix covers API 33, 34, 35 and 36. Run the following from the repository root. Use `gradlew.bat` on Windows.
 
 ```sh
 ./gradlew :takephoto_library:assembleRelease :simple:assembleDebug
@@ -59,6 +59,31 @@ To exercise Android APIs, install JDK 17, Android SDK Platform 36 and Build Tool
 The [instrumentation suite](../../takephoto_library/src/androidTest/java/org/devio/takephoto/ImageFlowTest.java) controls external results while exercising Android file grants, JPEG codecs, EXIF and callback delivery. It delivers a late batch result after a new selection changes the destination. The library must discard the staged file, leave the other photo intact and report a single failure. In your app, wait for a terminal callback before reusing a TakePhoto instance.
 
 See the [build and migration guide](../../docs/android-build.md) for device coverage and the [standalone sample](../../examples/quickstart/README.md) to try the release package. The transparent PNG test launches the built-in cropper and presses its save action. The suite controls external camera and cropper results. Test vendor apps separately.
+
+### Stress, lifecycle and API checks
+
+Install the instrumentation APK on a dedicated emulator as described in the
+[lifecycle guide](lifecycle.md). With only that emulator connected, run
+
+```sh
+adb shell am instrument -w -e class org.devio.takephoto.ReleaseQualityTest -e qualityRounds 25 org.devio.takephoto.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+Each round starts four requests. A superseded request should produce no callback.
+Check the terminal results, cache contents and weak references to retired owners.
+Set `qualityRounds` to 250 for 1,000 launches. PSS includes runtime warm-up.
+GC timing varies. Investigate retained objects with a heap dump on repeated failure.
+The probe does not rule out other leaks. See [process restoration](lifecycle.md)
+and [large JPEG tests](large-jpeg.md) for separate checks.
+
+With JDK 17 and Node.js 20+, compare two AARs in release order.
+
+```sh
+node tests/photo-safety/check-api.mjs takephoto-5.0.1.aar takephoto-5.0.2.aar
+```
+
+Review added declarations and investigate any missing public or protected declarations,
+JVM descriptors or resource symbols. This comparison cannot detect changes in behavior.
 
 ### Format checks in this checkout
 

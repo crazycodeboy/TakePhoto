@@ -50,8 +50,14 @@
             <Button android:id="@+id/camera" android:layout_width="0dp" android:layout_weight="2" android:layout_height="56dp"
                 android:text="@string/camera" android:textAllCaps="false" android:background="@drawable/camera" android:layout_marginStart="6dp" android:textColor="#164E42" />
         </LinearLayout>
-        <Button android:id="@+id/example" style="?android:attr/borderlessButtonStyle"
-            android:layout_width="match_parent" android:layout_height="48dp"
-            android:text="@string/demo" android:textAllCaps="false" android:textColor="#006856" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal">
+            <Button android:id="@+id/example" style="?android:attr/borderlessButtonStyle"
+                android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+                android:text="@string/demo" android:textAllCaps="false" android:textColor="#006856" />
+            <Button android:id="@+id/alpha" style="?android:attr/borderlessButtonStyle"
+                android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+                android:text="@string/demo_alpha" android:textAllCaps="false" android:textColor="#006856" />
+        </LinearLayout>
     </LinearLayout>
 </ScrollView>

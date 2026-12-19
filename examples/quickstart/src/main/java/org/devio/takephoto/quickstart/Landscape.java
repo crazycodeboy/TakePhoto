@@ -14,7 +14,7 @@ import java.util.Random;
 
 /** A repeatable input for a fresh emulator with no photos or network connection. */
 final class Landscape {
-    static File draw(File directory) throws IOException {
+    static File draw(File directory, boolean transparent) throws IOException {
         Bitmap bitmap = Bitmap.createBitmap(1800, 1080, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(bitmap);
         canvas.scale(3, 3);
@@ -58,6 +58,24 @@ final class Landscape {
             canvas.drawLine(x, y, x + 6, y - 4, paint);
         }
 
+        if (transparent) {
+            // Generate an avatar from the same scene. Its transparent corners
+            // and translucent ring make accidental JPEG conversion visible.
+            Bitmap badge = Bitmap.createBitmap(480, 480, Bitmap.Config.ARGB_8888);
+            Canvas overlay = new Canvas(badge);
+            Paint brush = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+            brush.setColor(0x80006856);
+            overlay.drawCircle(240, 240, 239, brush);
+            brush.setShader(new android.graphics.BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP));
+            android.graphics.Matrix matrix = new android.graphics.Matrix();
+            matrix.setScale(0.4f, 0.4f);
+            matrix.postTranslate(-180, 24);
+            brush.getShader().setLocalMatrix(matrix);
+            brush.setAlpha(255);
+            overlay.drawCircle(240, 240, 215, brush);
+            bitmap.recycle();
+            bitmap = badge;
+        }
         File file = File.createTempFile("landscape-", ".png", directory);
         try (FileOutputStream stream = new FileOutputStream(file)) {
             if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)) throw new IOException();

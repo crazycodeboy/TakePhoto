@@ -35,7 +35,8 @@ public final class MainActivity extends TakePhotoActivity {
         status = findViewById(R.id.status);
         findViewById(R.id.pick).setOnClickListener(v -> choose(false));
         findViewById(R.id.camera).setOnClickListener(v -> choose(true));
-        findViewById(R.id.example).setOnClickListener(v -> runExample());
+        findViewById(R.id.example).setOnClickListener(v -> runExample(false));
+        findViewById(R.id.alpha).setOnClickListener(v -> runExample(true));
         if (state != null) {
             String target = state.getString("capture");
             if (target != null) capture = new File(target);
@@ -47,7 +48,7 @@ public final class MainActivity extends TakePhotoActivity {
             }
         }
         if (waitingForResult) busy(true);
-        else if (lastOutput == null) runExample();
+        else if (lastOutput == null) runExample(false);
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
@@ -104,11 +105,11 @@ public final class MainActivity extends TakePhotoActivity {
         status.setText(message);
     }
 
-    private void runExample() {
+    private void runExample(boolean transparent) {
         busy(true);
         new Thread(() -> {
             try {
-                File input = Landscape.draw(getCacheDir());
+                File input = Landscape.draw(getCacheDir(), transparent);
                 runOnUiThread(() -> compressExample(input));
             } catch (IOException | RuntimeException | OutOfMemoryError error) {
                 runOnUiThread(() -> finishWith(R.string.failed));
@@ -163,7 +164,7 @@ public final class MainActivity extends TakePhotoActivity {
         ((ImageView) findViewById(R.id.photo)).setImageBitmap(bitmap);
         setSize(R.id.inputBytes, bytes);
         setSize(R.id.outputBytes, new File(output).length());
-        status.setText(sample ? getString(R.string.sample, bitmap.getWidth(), bitmap.getHeight())
+        status.setText(sample ? getString(R.string.sample, bitmap.getWidth(), bitmap.getHeight(), format)
             : getString(R.string.ready, bitmap.getWidth(), bitmap.getHeight(), format));
         if (disposable != null) TFileUtils.removeAfterSuccess(disposable.getPath(), output);
         if (lastOutput != null && !lastOutput.equals(output)) new File(lastOutput).delete();
@@ -182,6 +183,7 @@ public final class MainActivity extends TakePhotoActivity {
         findViewById(R.id.pick).setEnabled(!value);
         findViewById(R.id.camera).setEnabled(!value);
         findViewById(R.id.example).setEnabled(!value);
+        findViewById(R.id.alpha).setEnabled(!value);
         if (value) status.setText(R.string.working);
     }
 }
