@@ -16,8 +16,8 @@ android {
         applicationId 'org.devio.takephoto.quickstart'
         minSdk 21
         targetSdk 36
-        versionCode 50000
-        versionName '5.0.0'
+        versionCode 50001
+        versionName '5.0.1'
     }
     buildTypes {
         release {
@@ -34,5 +34,5 @@ android {
 
 dependencies {
     // Deliberately the only dependency. This app never links to the library project.
-    implementation 'io.github.crazycodeboy:takephoto:5.0.0'
+    implementation 'com.geekailab:takephoto:5.0.1'
 }

@@ -10,7 +10,7 @@ dependencyResolutionManagement {
                         ? 'takephoto-repo' : '../../takephoto_library/build/repo')
                 }
             }
-            filter { includeModule 'io.github.crazycodeboy', 'takephoto' }
+            filter { includeModule 'com.geekailab', 'takephoto' }
         }
         google()
         mavenCentral()

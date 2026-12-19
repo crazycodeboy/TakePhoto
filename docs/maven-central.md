@@ -7,7 +7,7 @@ Git tag. Later fixes need a new version.
 ## Prepare the build
 
 1. Confirm access to the [Portal namespace](https://central.sonatype.org/register/namespace/)
-   `io.github.crazycodeboy`. Check the candidate version against Git tags and Central.
+   `com.geekailab`. Check the candidate version against Git tags and Central.
 2. Use a reviewed checkout with JDK 17 and the Android SDK.
 3. Select a signing key with `gpg --list-secret-keys`. Verify the fingerprint
    and check [public key availability](https://central.sonatype.org/publish/requirements/gpg/)
@@ -33,7 +33,7 @@ configuration caching. No Central token is needed. Run the ordinary
 
 1. Extract `takephoto_library/build/distributions/takephoto-<version>-central.zip`
    into an empty directory. Check that the root path is
-   `io/github/crazycodeboy/takephoto/<version>/`. Inspect the AAR, POM, Gradle
+   `com/geekailab/takephoto/<version>/`. Inspect the AAR, POM, Gradle
    module metadata, sources and Javadoc against the
    [Central requirements](https://central.sonatype.org/publish/requirements/).
    For each file, run `gpg --verify <file>.asc <file>`, compare fingerprints

@@ -1,4 +1,4 @@
-# TakePhoto 5.0.0 Quickstart
+# TakePhoto 5.0.1 Quickstart
 
 **Android 5.0+ · AndroidX · Java · JDK 17 · Android SDK 36 · Build Tools 35.0.0**
 
@@ -13,4 +13,4 @@ The release ZIP contains the TakePhoto Maven repository. The initial build still
 ./gradlew -p examples/quickstart assembleDebug assembleRelease
 ```
 
-See [MainActivity](src/main/java/org/devio/takephoto/quickstart/MainActivity.java) for request setup and result handling. The release build runs R8 and is unsigned. See the [integration guide](https://github.com/crazycodeboy/TakePhoto/blob/v5.0.0/docs/android-build.md) for Gradle settings and 4.x migration.
+See [MainActivity](src/main/java/org/devio/takephoto/quickstart/MainActivity.java) for request setup and result handling. The release build runs R8 and is unsigned. See the [integration guide](https://github.com/crazycodeboy/TakePhoto/blob/v5.0.1/docs/android-build.md) for Gradle settings and 4.x migration.

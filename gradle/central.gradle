@@ -35,7 +35,7 @@ signing {
     sign publishing.publications.release
 }
 
-def gav = "io/github/crazycodeboy/takephoto/${project.version}"
+def gav = "${project.group.toString().replace('.', '/')}/takephoto/${project.version}"
 def stage = layout.buildDirectory.dir('central-staging')
 tasks.withType(Sign).configureEach {
     // Switching keys must always produce fresh signatures.

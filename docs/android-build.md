@@ -93,6 +93,8 @@ private void capturePhoto() {
 
 ## 从源码构建
 
+当前源码构建的 5.0.1 候选包使用 `com.geekailab:takephoto:5.0.1`。仅在本地解压仓库中使用这个坐标，并将上方仓库过滤器的 group 改为 `com.geekailab`。已下载的 5.0.0 ZIP 仍按上方示例接入。Java 导入路径不变。
+
 维护者可另行[生成 Maven Central 签名包](maven-central.md)。普通构建无需签名密钥。
 
 源码使用 Gradle 8.14.3、Android Gradle Plugin 8.10.1 和 JDK 17。依赖从 Google Maven 和 Maven Central 解析。运行下列命令会在项目构建目录生成 Maven 仓库和两份 ZIP，无需发布凭据，也不会推送到远端。
