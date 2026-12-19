@@ -17,6 +17,7 @@ export function writeFixtures(out, pkgName, legacy) {
     public static final int RESULT_OK=-1,RESULT_CANCELED=0;
     public boolean isFinishing(){return false;}
     public boolean isDestroyed(){return false;}
+    public boolean isChangingConfigurations(){return false;}
     public android.content.Intent launched; public int launchedCode;
     public void startActivityForResult(android.content.Intent i,int n){launched=i;launchedCode=n;}
     public android.content.pm.PackageManager getPackageManager(){return new android.content.pm.PackageManager();}}`);
@@ -30,6 +31,7 @@ export function writeFixtures(out, pkgName, legacy) {
     public java.io.File cache;
     public java.io.File getCacheDir(){return cache;}
     public String getPackageName(){return "tp.test";}
+    public Context getApplicationContext(){return this;}
     public Context getResources(){return this;}
     public String getText(int i){return "";}
     public String getString(int i){return "";}
@@ -76,6 +78,10 @@ export function writeFixtures(out, pkgName, legacy) {
     public static String DIRECTORY_PICTURES="pics";
     public static java.io.File getExternalStorageDirectory(){throw new UnsupportedOperationException();}}`);
     a('os.Bundle',`public class Bundle extends java.util.HashMap<String,Object>{
+    public Bundle getBundle(String s){return (Bundle)get(s);}
+    public void putBundle(String s,Bundle b){put(s,b);}
+    public <T>java.util.ArrayList<T> getParcelableArrayList(String s){return (java.util.ArrayList<T>)get(s);}
+    public void putParcelableArrayList(String s,java.util.ArrayList<?> items){put(s,items);}
     public <T>T getParcelable(String s){return (T)get(s);}
     public Object getSerializable(String s){return get(s);}
     public boolean getBoolean(String s){return Boolean.TRUE.equals(get(s));}
@@ -84,7 +90,8 @@ export function writeFixtures(out, pkgName, legacy) {
     public void putBoolean(String s,boolean v){put(s,v);}
     public void putParcelable(String s,Object v){put(s,v);}
     public void putSerializable(String s,Object v){put(s,v);}}`);
-    a('os.Handler','public class Handler {public void post(Runnable r){r.run();}}');
+    a('os.Looper','public class Looper {public static Looper getMainLooper(){return new Looper();}}');
+    a('os.Handler','public class Handler {public Handler(){} public Handler(Looper l){} public void post(Runnable r){r.run();}}');
     stub(legacy ? 'android.support.v4.app.Fragment' : 'androidx.fragment.app.Fragment',`public class Fragment {
     public android.app.Activity getActivity(){return null;}
     public void startActivityForResult(android.content.Intent i,int n){}}`);
@@ -108,14 +115,31 @@ export function writeFixtures(out, pkgName, legacy) {
     public static class Options {
     public boolean inJustDecodeBounds,inPurgeable,inInputShareable;
     public int outWidth,outHeight,inSampleSize;
-    public Bitmap.Config inPreferredConfig;}
+    public String outMimeType;public Bitmap.Config inPreferredConfig;}
     public static Bitmap decodeFile(String s){return decodeFile(s,new Options());}
-    public static Bitmap decodeFile(String s,Options o){try{var im=ImageIO.read(new java.io.File(s));if(im==null)return null;o.outWidth=im.getWidth();o.outHeight=im.getHeight();return o.inJustDecodeBounds?null:new Bitmap(im);}catch(Exception e){return null;}}}`);
+    public static Bitmap decodeFile(String s,Options o){
+        try(var in=ImageIO.createImageInputStream(new java.io.File(s))){
+            var reader=ImageIO.getImageReaders(in).next();
+            try{
+                reader.setInput(in);
+                o.outMimeType=reader.getOriginatingProvider().getMIMETypes()[0];
+                o.outWidth=reader.getWidth(0);
+                o.outHeight=reader.getHeight(0);
+                return o.inJustDecodeBounds?null:new Bitmap(reader.read(0));
+            }finally{reader.dispose();}
+        }catch(Exception e){return null;}
+    }}`);
     a('graphics.Bitmap',`import javax.imageio.*;import java.io.*;
     public class Bitmap {
-     public enum Config{ARGB_8888} public enum CompressFormat{JPEG}
+     public enum Config{ARGB_8888} public enum CompressFormat{JPEG,PNG}
      java.awt.image.BufferedImage im;public Bitmap(java.awt.image.BufferedImage im){this.im=im;}
+     public int getWidth(){return im.getWidth();}
+     public int getHeight(){return im.getHeight();}
+     public boolean hasAlpha(){return im.getColorModel().hasAlpha();}
+     public void getPixels(int[] data,int start,int stride,int x,int y,int w,int h){im.getRGB(x,y,w,h,data,start,stride);}
+     public void recycle(){im.flush();}
      public boolean compress(CompressFormat f,int q,OutputStream out){
+     if(f==CompressFormat.PNG){try{return ImageIO.write(im,"png",out);}catch(IOException e){return false;}}
      var w=ImageIO.getImageWritersByFormatName("jpg").next();
      try(var temp=new ByteArrayOutputStream();var os=ImageIO.createImageOutputStream(temp)){
      w.setOutput(os);var p=w.getDefaultWriteParam();p.setCompressionMode(ImageWriteParam.MODE_EXPLICIT);p.setCompressionQuality(q/100f);w.write(null,new IIOImage(im,null,null),p);os.flush();out.write(temp.toByteArray());return true;
@@ -139,17 +163,23 @@ export function writeFixtures(out, pkgName, legacy) {
     public static final int REQUEST=1009;
     public interface Listener { void ready(java.util.ArrayList<java.io.File> files); }
     public static android.content.Intent create(Object... args){return new android.content.Intent();}
-    public static void read(Object a,android.content.Intent result,int limit, Listener callback){
-        var files=new java.util.ArrayList<java.io.File>();
+    public static void copyForCrop(Object a,android.net.Uri source,Listener callback){throw new UnsupportedOperationException();}
+    public static java.util.ArrayList<android.net.Uri> selection(android.content.Intent result,int limit){
+        var uris=new java.util.ArrayList<android.net.Uri>();
         if(result.items!=null)for(Object item:result.items){
-            files.add(new java.io.File(((com.darsh.multipleimageselect.models.Image)item).path));
+            uris.add(android.net.Uri.fromFile(new java.io.File(((com.darsh.multipleimageselect.models.Image)item).path)));
         }
+        return uris.isEmpty() || uris.size()>limit ? null : uris;
+    }
+    public static void copySelection(Object a,java.util.ArrayList<android.net.Uri> uris,Listener callback){
+        var files=new java.util.ArrayList<java.io.File>();
+        for(android.net.Uri uri:uris)files.add(new java.io.File(uri.getPath()));
         callback.ready(files);
     }
     }`);
     t('uitl.ImageRotateUtil',`public class ImageRotateUtil {
     public static ImageRotateUtil of(){return new ImageRotateUtil();}
-    public android.net.Uri correctImage(Object...args){throw new UnsupportedOperationException();}}`);
+    public android.net.Uri correctImage(Object...args) ${legacy ? '' : 'throws '+pkgName+'.model.TException'}{throw new UnsupportedOperationException();}}`);
     t('uitl.IntentUtils',`import android.content.Intent; public class IntentUtils {
     public static Intent getBuiltInCropIntent(Object a,android.net.Uri i,android.net.Uri o,Object c){return getCropIntentWithOtherApp(i,o,c);}
     public static boolean grantCropOutput(Object...args){return true;}

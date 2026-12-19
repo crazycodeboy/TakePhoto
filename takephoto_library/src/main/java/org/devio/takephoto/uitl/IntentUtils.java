@@ -36,10 +36,15 @@ public class IntentUtils {
         return SystemPicker.create(contextWrap.getActivity(), Math.max(1, limit), false);
     }
 
+    private static Bitmap.CompressFormat cropFormat(Uri output) {
+        return output.getPath().toLowerCase(java.util.Locale.ROOT).endsWith(".png")
+            ? Bitmap.CompressFormat.PNG : Bitmap.CompressFormat.JPEG;
+    }
+
     static Intent getBuiltInCropIntent(Activity activity, Uri input, Uri target, CropOptions options) {
         CropImageOptions crop = new CropImageOptions();
         crop.customOutputUri = target;
-        crop.outputCompressFormat = Bitmap.CompressFormat.JPEG;
+        crop.outputCompressFormat = cropFormat(target);
         crop.outputCompressQuality = 95;
         if (options.getAspectX() > 0 && options.getAspectY() > 0) {
             crop.fixAspectRatio = true;
@@ -81,7 +86,7 @@ public class IntentUtils {
         intent.putExtra("scale", true);
         intent.putExtra(MediaStore.EXTRA_OUTPUT, outPutUri);
         intent.putExtra("return-data", false);
-        intent.putExtra("outputFormat", Bitmap.CompressFormat.JPEG.toString());
+        intent.putExtra("outputFormat", cropFormat(outPutUri).toString());
         intent.putExtra("noFaceDetection", true); // no face detection
         return intent;
     }

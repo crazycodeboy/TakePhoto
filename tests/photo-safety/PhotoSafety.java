@@ -103,7 +103,7 @@ public class PhotoSafety {
 
         Event camera(Path input, int resultCode) throws InterruptedException, IOException {
             startCamera(input);
-            api.onActivityResult(RC_PICK_PICTURE_FROM_CAPTURE, resultCode, null);
+            api.onActivityResult(activity.launchedCode, resultCode, null);
             return await();
         }
 
@@ -206,8 +206,12 @@ public class PhotoSafety {
                 var missing = new Host();
                 missing.compress(false, LIMIT);
                 if (code == RC_PICK_MULTIPLE) missing.api.onPickMultiple(4);
-                missing.api.onActivityResult(code == RC_PICK_MULTIPLE ? missing.activity.launchedCode : code,
-                    Activity.RESULT_OK, null);
+                if (code == RC_PICK_PICTURE_FROM_GALLERY_ORIGINAL) missing.api.onPickFromGallery();
+                if (code == RC_PICK_PICTURE_FROM_DOCUMENTS_ORIGINAL) missing.api.onPickFromDocuments();
+                if (code == RC_PICK_PICTURE_FROM_CAPTURE) {
+                    missing.api.onPickFromCapture(Uri.fromFile(root.resolve("empty-camera.jpg").toFile()));
+                }
+                missing.api.onActivityResult(missing.activity.launchedCode, Activity.RESULT_OK, null);
                 handled &= missing.await().failed();
             }
         } catch (NullPointerException | IndexOutOfBoundsException oldBehavior) {
@@ -259,7 +263,7 @@ public class PhotoSafety {
 
         host.api.onCrop(input, Uri.fromFile(fresh.toFile()), options);
         jpeg(host.activity.launched.output.getPath(), 18);
-        host.api.onActivityResult(RC_CROP, Activity.RESULT_OK, null);
+        host.api.onActivityResult(host.activity.launchedCode, Activity.RESULT_OK, null);
         Event good = host.await();
         check("Valid crop is still delivered", good.ok() && good.image().isCropped()
             && Files.isSameFile(fresh, Path.of(good.image().getOriginalPath())));
@@ -271,6 +275,65 @@ public class PhotoSafety {
         batch.api.onCrop(MultipleCrop.of(inputs, outputs, TImage.FromType.OTHER), options);
         batch.api.onActivityResult(RC_CROP, Activity.RESULT_CANCELED, new Intent());
         check("Cancel a batch without returning a stale item", batch.await().state().equals("cancel"));
+    }
+
+    private void batchOutputLookup() throws Exception {
+        Uri input = Uri.fromFile(jpeg("batch-input.jpg", 21).toFile());
+        Uri first = Uri.fromFile(root.resolve("first.jpg").toFile());
+        Uri last = Uri.fromFile(root.resolve("last.jpg").toFile());
+        var inputs = new ArrayList<>(Arrays.asList(input, input));
+        var outputs = new ArrayList<>(Arrays.asList(first, last));
+        MultipleCrop valid = MultipleCrop.of(inputs, outputs, TImage.FromType.OTHER);
+        var start = valid.setCropWithUri(first, true);
+        var end = valid.setCropWithUri(last, true);
+        check("Known batch outputs retain their index and completion flag",
+            start.get("index").equals(0) && Boolean.FALSE.equals(start.get("isLast"))
+            && end.get("index").equals(1) && Boolean.TRUE.equals(end.get("isLast"))
+            && !valid.hasFailed && valid.gettImages().get(1).isCropped());
+
+        MultipleCrop batch = MultipleCrop.of(inputs, outputs, TImage.FromType.OTHER);
+        check("Unknown batch output stops without marking either image",
+            rejectedOutput(batch, input) && !batch.gettImages().get(0).isCropped()
+            && !batch.gettImages().get(1).isCropped());
+        MultipleCrop incomplete = MultipleCrop.of(inputs, outputs, TImage.FromType.OTHER);
+        incomplete.gettImages().remove(1);
+        check("Missing batch image stops without indexing past the list",
+            rejectedOutput(incomplete, last));
+    }
+
+    private static boolean rejectedOutput(MultipleCrop batch, Uri output) {
+        try {
+            var result = batch.setCropWithUri(output, true);
+            return batch.hasFailed && Integer.valueOf(-1).equals(result.get("index"))
+                && Boolean.TRUE.equals(result.get("isLast"));
+        } catch (IndexOutOfBoundsException legacy) {
+            return false;
+        }
+    }
+
+    private void lateBatchResult(boolean laterRow) throws Exception {
+        var host = new Host();
+        var options = new CropOptions.Builder().create();
+        Uri source = Uri.fromFile(jpeg("late-source.jpg", 22).toFile());
+        Path first = root.resolve("late-first.jpg");
+        Path second = root.resolve("late-second.jpg");
+        Path other = laterRow ? second : root.resolve("unrelated.jpg");
+        var inputs = new ArrayList<>(Arrays.asList(source, source));
+        var outputs = new ArrayList<>(Arrays.asList(Uri.fromFile(first.toFile()), Uri.fromFile(second.toFile())));
+        host.api.onCrop(MultipleCrop.of(inputs, outputs, TImage.FromType.OTHER), options);
+        Path stage = Path.of(host.activity.launched.output.getPath());
+        jpeg(stage.toString(), 23);
+        host.api.onPickFromGalleryWithCrop(Uri.fromFile(other.toFile()), options);
+        boolean safe;
+        try {
+            host.api.onActivityResult(RC_CROP, Activity.RESULT_OK, null);
+            Event event = host.events.poll();
+            safe = event != null && event.failed() && host.events.isEmpty()
+                && !Files.exists(stage) && !Files.exists(first) && !Files.exists(other);
+        } catch (IndexOutOfBoundsException legacy) {
+            safe = false;
+        }
+        check("Late batch result cannot write to " + (laterRow ? "a later row" : "another request"), safe);
     }
 
     private void tempFileExtensions() throws Exception {
@@ -314,5 +377,8 @@ public class PhotoSafety {
         test.lifecycle();
         test.cropResults();
         test.tempFileExtensions();
+        test.batchOutputLookup();
+        test.lateBatchResult(false);
+        test.lateBatchResult(true);
     }
 }

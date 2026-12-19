@@ -2,10 +2,13 @@ package org.devio.takephoto.app;
 
 import android.app.Activity;
 import android.app.ProgressDialog;
+import android.content.Context;
 import android.content.Intent;
 import android.graphics.BitmapFactory;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import androidx.fragment.app.Fragment;
 import android.widget.Toast;
 
@@ -35,7 +38,6 @@ import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.Map;
 
 /**
  * - 支持通过相机拍照获取图片
@@ -57,7 +59,6 @@ import java.util.Map;
  * Email:crazycodeboy@gmail.com
  */
 public class TakePhotoImpl implements TakePhoto {
-    private static final String TAG = IntentUtils.class.getName();
     private TContextWrap contextWrap;
     private TakeResultListener listener;
     private Uri outPutUri;
@@ -66,9 +67,20 @@ public class TakePhotoImpl implements TakePhoto {
     private TakePhotoOptions takePhotoOptions;
     private CompressConfig compressConfig;
     private MultipleCrop multipleCrop;
+    private int batchIndex;
     // Only this request's fresh file may be promoted to the requested destination.
     private File cropStage;
     private boolean interruptedBatch;
+    private int pendingCode, pendingAction, usedActions, launchCount;
+    private int correctingCapture;
+    private Uri copyingCrop;
+    private ArrayList<Uri> copyingSelection;
+    private ArrayList<TImage> compressing;
+    private boolean ownsPickerBatch;
+    private ProgressDialog progress;
+    private CompressConfig nextConfig;
+    private TakePhotoOptions nextOptions;
+    private boolean nextDialog;
     private int pickerLimit;
     private final ArrayList<File> pickerCropInputs = new ArrayList<>();
     private int selectionGeneration;
@@ -90,8 +102,18 @@ public class TakePhotoImpl implements TakePhoto {
     }
 
     @Override
-    public void onCreate(Bundle savedInstanceState) {
+    @SuppressWarnings("unchecked")
+    public void onCreate(Bundle state) {
+        if (state == null) return;
+        Bundle savedInstanceState = state.getBundle("org.devio.takephoto.request");
         if (savedInstanceState != null) {
+            pendingCode = savedInstanceState.getInt("code");
+            pendingAction = savedInstanceState.getInt("action");
+            usedActions = savedInstanceState.getInt("used");
+            launchCount = savedInstanceState.getInt("launches");
+            nextConfig = (CompressConfig) savedInstanceState.getSerializable("nextConfig");
+            nextOptions = (TakePhotoOptions) savedInstanceState.getSerializable("nextOptions");
+            nextDialog = savedInstanceState.getBoolean("nextDialog");
             fromType = (TImage.FromType) savedInstanceState.getSerializable("takePhoto.fromType");
             cropStage = (File) savedInstanceState.getSerializable("takePhoto.cropStage");
             interruptedBatch = savedInstanceState.getBoolean("takePhoto.croppingBatch");
@@ -104,11 +126,63 @@ public class TakePhotoImpl implements TakePhoto {
             outPutUri = savedInstanceState.getParcelable("outPutUri");
             tempUri = savedInstanceState.getParcelable("tempUri");
             compressConfig = (CompressConfig) savedInstanceState.getSerializable("compressConfig");
+            if (interruptedBatch) restoreBatch(savedInstanceState);
+            copyingSelection = savedInstanceState.getParcelableArrayList("selection");
+            copyingCrop = savedInstanceState.getParcelable("copyingCrop");
+            correctingCapture = savedInstanceState.getInt("correcting");
+            compressing = (ArrayList<TImage>) savedInstanceState.getSerializable("compressing");
+            ownsPickerBatch = savedInstanceState.getBoolean("ownsPickerBatch");
+            if (copyingSelection != null || copyingCrop != null || correctingCapture != 0 || compressing != null) {
+                // Hosts can forward onCreate before super.onCreate. Wait for their UI to be ready.
+                int generation = selectionGeneration;
+                new Handler(Looper.getMainLooper()).post(() -> {
+                    if (!isCurrent(generation)) return;
+                    if (interruptedBatch) failCrop();
+                    else if (copyingSelection != null) copySelection(copyingSelection);
+                    else if (copyingCrop != null) stageCropInput(copyingCrop, outPutUri, cropOptions);
+                    else if (correctingCapture != 0) handleCapture(correctingCapture == TConstant.RC_PICK_PICTURE_FROM_CAPTURE_CROP);
+                    else if (compressing != null) compressResult(TResult.of(compressing));
+                });
+            }
         }
     }
 
     @Override
-    public void onSaveInstanceState(Bundle outState) {
+    public void onSaveInstanceState(Bundle state) {
+        Bundle outState = new Bundle();
+        state.putBundle("org.devio.takephoto.request", outState);
+        outState.putInt("code", pendingCode);
+        outState.putInt("action", pendingAction);
+        outState.putInt("used", usedActions);
+        outState.putInt("launches", launchCount);
+        outState.putSerializable("nextConfig", nextConfig);
+        outState.putSerializable("nextOptions", nextOptions);
+        outState.putBoolean("nextDialog", nextDialog);
+        outState.putParcelableArrayList("selection", copyingSelection);
+        outState.putParcelable("copyingCrop", copyingCrop);
+        outState.putInt("correcting", correctingCapture);
+        if (compressing != null) {
+            // A Bundle may keep live references during a configuration change. Do not
+            // share mutable output paths between the original worker and its retry.
+            ArrayList<TImage> inputs = new ArrayList<>();
+            for (TImage image : compressing) {
+                TImage input = TImage.of(image.getOriginalPath(), image.getFromType());
+                input.setCropped(image.isCropped());
+                inputs.add(input);
+            }
+            outState.putSerializable("compressing", inputs);
+            outState.putBoolean("ownsPickerBatch", ownsPickerBatch);
+            dismissProgress();
+        }
+        if (multipleCrop != null) {
+            outState.putParcelableArrayList("sources", multipleCrop.getUris());
+            outState.putParcelableArrayList("targets", multipleCrop.getOutUris());
+            outState.putInt("row", batchIndex);
+            TImage.FromType[] types = new TImage.FromType[multipleCrop.gettImages().size()];
+            for (int i = 0; i < types.length; i++) types[i] = multipleCrop.gettImages().get(i).getFromType();
+            outState.putSerializable("types", types);
+            outState.putBoolean("failed", multipleCrop.hasFailed);
+        }
         outState.putSerializable("takePhoto.fromType", fromType);
         outState.putSerializable("takePhoto.cropStage", cropStage);
         outState.putBoolean("takePhoto.croppingBatch", multipleCrop != null || interruptedBatch);
@@ -122,33 +196,51 @@ public class TakePhotoImpl implements TakePhoto {
         outState.putSerializable("compressConfig", compressConfig);
     }
 
+    private void restoreBatch(Bundle state) {
+        ArrayList<Uri> sources = state.getParcelableArrayList("sources");
+        ArrayList<Uri> targets = state.getParcelableArrayList("targets");
+        TImage.FromType[] types = (TImage.FromType[]) state.getSerializable("types");
+        int row = state.getInt("row");
+        if (sources == null || targets == null || types == null || sources.size() != types.length
+            || targets.size() != types.length || row < 0 || row >= types.length || outPutUri == null
+            || !outPutUri.equals(targets.get(row))) return;
+        try {
+            MultipleCrop restored = prepareBatch(MultipleCrop.of(sources, targets, TImage.FromType.OTHER));
+            if (restored == null) return;
+            for (int i = 0; i < types.length; i++) {
+                TImage image = restored.gettImages().get(i);
+                image.setFromType(types[i]);
+                if (i < row) {
+                    if (!matchesFormat(new File(image.getOriginalPath()))) return;
+                    image.setCropped(true);
+                }
+            }
+            restored.hasFailed = state.getBoolean("failed");
+            batchIndex = row;
+            multipleCrop = restored;
+            interruptedBatch = false;
+        } catch (IOException | RuntimeException invalid) {
+            // Leave interruptedBatch set. Never promote a stage for an unverified row.
+        }
+    }
+
+    // Preserve the first legacy code for each action. Subsequent launches need a
+    // distinct 16-bit code, including two rows sent to the very same cropper.
+    private int launch(int action) {
+        int bit = 1 << (action - TConstant.RC_CROP);
+        pendingAction = action;
+        pendingCode = (usedActions & bit) == 0 ? action : 0x4000 + (launchCount++ & 0x3fff);
+        usedActions |= bit;
+        return pendingCode;
+    }
+
     @Override
     public void onActivityResult(int requestCode, int resultCode, Intent data) {
-        if (resultCode == Activity.RESULT_OK) {
-            switch (requestCode) {
-                case TConstant.RC_PICK_PICTURE_FROM_GALLERY_ORIGINAL:
-                case TConstant.RC_PICK_PICTURE_FROM_GALLERY_CROP:
-                case TConstant.RC_PICK_PICTURE_FROM_DOCUMENTS_ORIGINAL:
-                case TConstant.RC_PICK_PICTURE_FROM_DOCUMENTS_CROP:
-                    if (data == null || data.getData() == null) {
-                        failMissingImage();
-                        return;
-                    }
-                    break;
-                case TConstant.RC_PICK_PICTURE_FROM_CAPTURE:
-                case TConstant.RC_PICK_PICTURE_FROM_CAPTURE_CROP:
-                    Uri captureOutput = requestCode == TConstant.RC_PICK_PICTURE_FROM_CAPTURE_CROP ? tempUri : outPutUri;
-                    String capturePath = TUriParse.parseOwnUri(contextWrap.getActivity(), captureOutput);
-                    if (outPutUri == null || capturePath == null || !hasImageBounds(new File(capturePath))) {
-                        failMissingImage();
-                        return;
-                    }
-                    break;
-                default:
-                    break;
-            }
-        }
-        switch (requestCode) {
+        // Consume a matching launch before dispatch, including reentrant and duplicate callbacks.
+        if (pendingCode == 0 || requestCode != pendingCode) return;
+        int action = pendingAction;
+        pendingCode = pendingAction = 0;
+        switch (action) {
             case SystemPicker.REQUEST:
                 if (pickerLimit == 0) return;
                 if (resultCode != Activity.RESULT_OK) {
@@ -156,91 +248,16 @@ public class TakePhotoImpl implements TakePhoto {
                 } else if (data == null) {
                     failMissingImage();
                 } else {
-                    int limit = pickerLimit;
+                    ArrayList<Uri> items = SystemPicker.selection(data, pickerLimit);
                     pickerLimit = 0;
-                    final int generation = selectionGeneration;
-                    SystemPicker.read(contextWrap.getActivity(), data, limit, copies -> {
-                        Activity activity = contextWrap.getActivity();
-                        if (generation != selectionGeneration || activity == null || activity.isFinishing()
-                            || activity.isDestroyed()) {
-                            if (copies != null) for (File copy : copies) copy.delete();
-                            return;
-                        }
-                        deliverSelection(copies);
-                    });
+                    if (items == null) failMissingImage();
+                    else copySelection(items);
                 }
                 break;
-            case TConstant.RC_PICK_PICTURE_FROM_GALLERY_CROP:
-                if (resultCode == Activity.RESULT_OK && data != null) {//从相册选择照片并裁剪
-                    try {
-                        onCrop(data.getData(), outPutUri, cropOptions);
-                    } catch (TException e) {
-                        takeResult(TResult.of(TImage.of(outPutUri, fromType)), e.getDetailMessage());
-                        e.printStackTrace();
-                    }
-                } else {
-                    cancelRequest();
-                }
-                break;
-            case TConstant.RC_PICK_PICTURE_FROM_GALLERY_ORIGINAL://从相册选择照片不裁剪
+            case TConstant.RC_PICK_PICTURE_FROM_CAPTURE_CROP:
+            case TConstant.RC_PICK_PICTURE_FROM_CAPTURE:
                 if (resultCode == Activity.RESULT_OK) {
-                    try {
-                        takeResult(
-                            TResult.of(TImage.of(TUriParse.getFilePathWithUri(data.getData(), contextWrap.getActivity()), fromType)));
-                    } catch (TException e) {
-                        takeResult(TResult.of(TImage.of(data.getData(), fromType)), e.getDetailMessage());
-                        e.printStackTrace();
-                    }
-                } else {
-                    cancelRequest();
-                }
-                break;
-            case TConstant.RC_PICK_PICTURE_FROM_DOCUMENTS_ORIGINAL://从文件选择照片不裁剪
-                if (resultCode == Activity.RESULT_OK) {
-                    try {
-                        takeResult(TResult.of(
-                            TImage.of(TUriParse.getFilePathWithDocumentsUri(data.getData(), contextWrap.getActivity()), fromType)));
-                    } catch (TException e) {
-                        takeResult(TResult.of(TImage.of(data.getData(), fromType)), e.getDetailMessage());
-                        e.printStackTrace();
-                    }
-                } else {
-                    cancelRequest();
-                }
-                break;
-            case TConstant.RC_PICK_PICTURE_FROM_DOCUMENTS_CROP://从文件选择照片，并裁剪
-                if (resultCode == Activity.RESULT_OK) {
-                    try {
-                        onCrop(data.getData(), outPutUri, cropOptions);
-                    } catch (TException e) {
-                        takeResult(TResult.of(TImage.of(outPutUri, fromType)), e.getDetailMessage());
-                        e.printStackTrace();
-                    }
-                } else {
-                    cancelRequest();
-                }
-                break;
-            case TConstant.RC_PICK_PICTURE_FROM_CAPTURE_CROP://拍取照片,并裁剪
-                if (resultCode == Activity.RESULT_OK) {
-                    try {
-                        onCrop(correctedCapture(tempUri), outPutUri, cropOptions);
-                    } catch (TException e) {
-                        takeResult(TResult.of(TImage.of(outPutUri, fromType)), e.getDetailMessage());
-                        e.printStackTrace();
-                    }
-                } else {
-                    cancelRequest();
-                }
-                break;
-            case TConstant.RC_PICK_PICTURE_FROM_CAPTURE://拍取照片
-                if (resultCode == Activity.RESULT_OK) {
-                    try {
-                        Uri capture = correctedCapture(outPutUri);
-                        takeResult(TResult.of(TImage.of(TUriParse.getFilePathWithUri(capture, contextWrap.getActivity()), fromType)));
-                    } catch (TException e) {
-                        takeResult(TResult.of(TImage.of(outPutUri, fromType)), e.getDetailMessage());
-                        e.printStackTrace();
-                    }
+                    handleCapture(action == TConstant.RC_PICK_PICTURE_FROM_CAPTURE_CROP);
                 } else {
                     cancelRequest();
                 }
@@ -253,7 +270,7 @@ public class TakePhotoImpl implements TakePhoto {
                 } else if (resultCode != Activity.RESULT_OK || interruptedBatch || !finishCrop()) {
                     failCrop();
                 } else if (multipleCrop != null) {
-                    cropContinue(true);
+                    completeBatchStep();
                 } else {
                     TImage image = TImage.of(TUriParse.parseOwnUri(contextWrap.getActivity(), outPutUri), fromType);
                     image.setCropped(true);
@@ -267,22 +284,54 @@ public class TakePhotoImpl implements TakePhoto {
 
     @Override
     public void onPickMultiple(int limit) {
-        this.fromType = TImage.FromType.OTHER;
-        if (PermissionManager.TPermissionType.WAIT.equals(permissionType)) {
-            return;
-        }
-        openSystemPicker(limit, false);
+        openSystemPicker(limit, false, null, null);
     }
 
-    private void openSystemPicker(int limit, boolean document) {
-        selectionGeneration++;
+    private boolean beginRequest(TImage.FromType type) {
+        if (PermissionManager.TPermissionType.WAIT.equals(permissionType)) return false;
+        boolean interrupted = multipleCrop != null;
+        clearParams();
+        fromType = type;
+        compressConfig = nextConfig;
+        takePhotoOptions = nextOptions;
+        showCompressDialog = nextDialog;
+        nextConfig = null;
+        nextOptions = null;
+        nextDialog = false;
+        if (interrupted) {
+            // Report the interrupted batch once, before dispatching its replacement.
+            int generation = selectionGeneration;
+            listener.takeFail(TResult.of(new ArrayList<TImage>()),
+                contextWrap.getActivity().getString(org.devio.takephoto.R.string.msg_crop_failed));
+            if (generation != selectionGeneration) return false;
+        }
+        return true;
+    }
+
+    private void openSystemPicker(int limit, boolean document, Uri destination, CropOptions options) {
+        if (!beginRequest(TImage.FromType.OTHER)) return;
+        cropOptions = options;
+        outPutUri = destination;
         pickerLimit = Math.max(1, limit);
         try {
             Intent intent = SystemPicker.create(contextWrap.getActivity(), pickerLimit, document);
-            TUtils.startActivityForResult(contextWrap, new TIntentWap(intent, SystemPicker.REQUEST));
+            TUtils.startActivityForResult(contextWrap, new TIntentWap(intent, launch(SystemPicker.REQUEST)));
         } catch (RuntimeException unavailable) {
             failMissingImage();
         }
+    }
+
+    private void copySelection(ArrayList<Uri> items) {
+        copyingSelection = items;
+        int generation = selectionGeneration;
+        SystemPicker.copySelection(contextWrap.getActivity(), items, copies -> {
+            if (!isCurrent(generation)) {
+                if (copies != null) for (File copy : copies) copy.delete();
+                return;
+            }
+            copyingSelection = null;
+            deliverSelection(copies);
+        });
     }
 
     private void deliverSelection(ArrayList<File> copies) {
@@ -293,18 +342,22 @@ public class TakePhotoImpl implements TakePhoto {
         if (cropOptions == null) {
             ArrayList<TImage> images = new ArrayList<>();
             for (File copy : copies) images.add(TImage.of(copy.getPath(), TImage.FromType.OTHER));
-            takeResult(TResult.of(images));
+            if (compressConfig != null && copies.size() > 1) {
+                startCompression(TResult.of(images), true);
+            } else {
+                takeResult(TResult.of(images));
+            }
             return;
         }
         // These are private stream copies and never the user's gallery files.
         pickerCropInputs.addAll(copies);
         try {
             if (copies.size() == 1 && outPutUri != null) {
-                onCrop(Uri.fromFile(copies.get(0)), outPutUri, cropOptions);
+                startCrop(Uri.fromFile(copies.get(0)), outPutUri, cropOptions);
             } else {
                 ArrayList<Uri> inputs = new ArrayList<>();
                 for (File copy : copies) inputs.add(Uri.fromFile(copy));
-                onCrop(MultipleCrop.of(inputs, contextWrap.getActivity(), TImage.FromType.OTHER), cropOptions);
+                startBatch(MultipleCrop.of(inputs, contextWrap.getActivity(), TImage.FromType.OTHER), cropOptions);
             }
         } catch (TException e) {
             failCrop();
@@ -313,8 +366,7 @@ public class TakePhotoImpl implements TakePhoto {
 
     @Override
     public void onPickMultipleWithCrop(int limit, CropOptions options) {
-        this.cropOptions = options;
-        onPickMultiple(limit);
+        openSystemPicker(limit, false, null, options);
     }
 
     /**
@@ -322,14 +374,16 @@ public class TakePhotoImpl implements TakePhoto {
      **/
     @Override
     public void onCrop(Uri imageUri, Uri outPutUri, CropOptions options) throws TException {
-        if (PermissionManager.TPermissionType.WAIT.equals(permissionType)) {
-            return;
-        }
+        if (beginRequest(TImage.FromType.OTHER)) startCrop(imageUri, outPutUri, options);
+    }
+
+    private void startCrop(Uri imageUri, Uri outPutUri, CropOptions options) throws TException {
         this.outPutUri = outPutUri;
         if (imageUri == null || outPutUri == null) {
             throw new TException(TExceptionType.TYPE_URI_NULL);
         }
-        if (!TImageFiles.checkMimeType(contextWrap.getActivity(), TImageFiles.getMimeType(contextWrap.getActivity(), imageUri))) {
+        if ("file".equals(imageUri.getScheme())
+            && !TImageFiles.checkMimeType(contextWrap.getActivity(), TImageFiles.getMimeType(contextWrap.getActivity(), imageUri))) {
             Toast.makeText(contextWrap.getActivity(), contextWrap.getActivity().getResources().getText(org.devio.takephoto.R.string.tip_type_not_image),
                 Toast.LENGTH_SHORT).show();
             throw new TException(TExceptionType.TYPE_NOT_IMAGE);
@@ -339,6 +393,10 @@ public class TakePhotoImpl implements TakePhoto {
 
     @Override
     public void onCrop(MultipleCrop multipleCrop, CropOptions options) throws TException {
+        if (beginRequest(TImage.FromType.OTHER)) startBatch(multipleCrop, options);
+    }
+
+    private void startBatch(MultipleCrop multipleCrop, CropOptions options) throws TException {
         if (multipleCrop == null || multipleCrop.getUris() == null || multipleCrop.getOutUris() == null
             || multipleCrop.getUris().isEmpty() || multipleCrop.getUris().size() != multipleCrop.getOutUris().size()) {
             throw new TException(TExceptionType.TYPE_URI_NULL);
@@ -353,7 +411,8 @@ public class TakePhotoImpl implements TakePhoto {
             failCrop();
             return;
         }
-        onCrop(this.multipleCrop.getUris().get(0), this.multipleCrop.getOutUris().get(0), options);
+        batchIndex = 0;
+        startCrop(this.multipleCrop.getUris().get(0), this.multipleCrop.getOutUris().get(0), options);
     }
 
     // A successful crop replaces its destination. Check the entire batch before
@@ -368,6 +427,7 @@ public class TakePhotoImpl implements TakePhoto {
             String path = TUriParse.parseOwnUri(activity, input);
             // External content URIs are opaque. Do not query a provider for its filesystem path.
             if (path != null) {
+                if ("image/gif".equals(imageType(new File(path)))) return null;
                 reserved.add(new File(path).getCanonicalFile());
             } else if ("file".equals(input.getScheme())
                 || TConstant.getFileProviderName(activity).equals(input.getAuthority())) {
@@ -376,7 +436,7 @@ public class TakePhotoImpl implements TakePhoto {
         }
         for (int i = 0; i < outputs.size(); i++) {
             File output = cropDestination(outputs.get(i));
-            if (output == null || !reserved.add(output.getCanonicalFile())) return null;
+            if (output == null || destinationType(output) == null || !reserved.add(output.getCanonicalFile())) return null;
             // TImage needs a filesystem path even when given a TakePhoto content URI.
             outputs.set(i, Uri.fromFile(output));
         }
@@ -393,11 +453,67 @@ public class TakePhotoImpl implements TakePhoto {
         return batch;
     }
 
-    private Uri correctedCapture(Uri source) throws TException {
-        if (takePhotoOptions == null || !takePhotoOptions.isCorrectImage()) {
-            return source;
+    private boolean isCurrent(int generation) {
+        Activity activity = contextWrap.getActivity();
+        return generation == selectionGeneration && activity != null && !activity.isFinishing()
+            && !activity.isDestroyed() && !activity.isChangingConfigurations()
+            && (contextWrap.getFragment() == null || contextWrap.getFragment().getActivity() == activity);
+    }
+
+    private void handleCapture(boolean crop) {
+        Uri source = crop ? tempUri : outPutUri;
+        Context app = contextWrap.getActivity().getApplicationContext();
+        String path = TUriParse.parseOwnUri(app, source);
+        if (outPutUri == null || path == null) {
+            failMissingImage();
+            return;
         }
-        return ImageRotateUtil.of().correctImage(contextWrap.getActivity(), source);
+        File file = new File(path);
+        if (takePhotoOptions == null || !takePhotoOptions.isCorrectImage()) {
+            if (matchesFormat(file)) deliverCapture(source, crop);
+            else failMissingImage();
+            return;
+        }
+        correctingCapture = crop ? TConstant.RC_PICK_PICTURE_FROM_CAPTURE_CROP : TConstant.RC_PICK_PICTURE_FROM_CAPTURE;
+        int generation = ++selectionGeneration;
+        Handler main = new Handler(Looper.getMainLooper());
+        new Thread(() -> {
+            Uri corrected;
+            try {
+                corrected = matchesFormat(file) ? ImageRotateUtil.of().correctImage(app, source) : null;
+            } catch (TException error) {
+                main.post(() -> {
+                    if (isCurrent(generation)) {
+                        takeResult(TResult.of(TImage.of(outPutUri, fromType)), error.getDetailMessage());
+                    }
+                });
+                return;
+            }
+            main.post(() -> {
+                if (!isCurrent(generation)) {
+                    if (corrected != null && !source.equals(corrected)) {
+                        String copy = TUriParse.parseOwnUri(app, corrected);
+                        if (copy != null) new File(copy).delete();
+                    }
+                    return;
+                }
+                correctingCapture = 0;
+                if (corrected == null) failMissingImage();
+                else deliverCapture(corrected, crop);
+            });
+        }, "TakePhoto-orientation").start();
+    }
+
+    private void deliverCapture(Uri capture, boolean crop) {
+        try {
+            if (crop) {
+                startCrop(capture, outPutUri, cropOptions);
+            } else {
+                takeResult(TResult.of(TImage.of(TUriParse.getFilePathWithUri(capture, contextWrap.getActivity()), fromType)));
+            }
+        } catch (TException error) {
+            takeResult(TResult.of(TImage.of(outPutUri, fromType)), error.getDetailMessage());
+        }
     }
 
     private void cropWithNonException(Uri imageUri, Uri outPutUri, CropOptions options) {
@@ -407,23 +523,54 @@ public class TakePhotoImpl implements TakePhoto {
         try {
             File destination = cropDestination(outPutUri);
             String inputPath = TUriParse.parseOwnUri(activity, imageUri);
-            if (imageUri == null || options == null || destination == null
-                || (inputPath != null && destination.getCanonicalFile().equals(new File(inputPath).getCanonicalFile()))) {
+            if (imageUri == null || options == null || destination == null || destinationType(destination) == null
+                || (inputPath != null && (destination.getCanonicalFile().equals(new File(inputPath).getCanonicalFile())
+                    || "image/gif".equals(imageType(new File(inputPath)))))) {
                 failCrop();
                 return;
             }
+            if (inputPath == null) {
+                // Check the stream even if an external provider reports image/jpeg.
+                stageCropInput(imageUri, outPutUri, options);
+                return;
+            }
+            Uri input;
+            try {
+                input = TUriParse.convertFileUriToFileProviderUri(activity, imageUri);
+            } catch (IllegalArgumentException outsideProvider) {
+                stageCropInput(imageUri, outPutUri, options);
+                return;
+            }
             // Same directory so rename never requires copying over a live output.
-            cropStage = File.createTempFile("takephoto-crop-", ".jpg", destination.getParentFile());
+            String suffix = "image/png".equals(destinationType(destination)) ? ".png" : ".jpg";
+            cropStage = File.createTempFile("takephoto-crop-", suffix, destination.getParentFile());
             Uri target = TUriParse.getUriForFile(activity, cropStage);
-            Uri input = TUriParse.cropInput(activity, imageUri);
+            int code = launch(TConstant.RC_CROP);
             if (options.isWithOwnCrop()) {
-                TUtils.cropWithOwnApp(contextWrap, input, target, options);
+                TUtils.cropWithOwnApp(contextWrap, input, target, options, code);
             } else {
-                TUtils.cropWithOtherAppBySafely(contextWrap, input, target, options);
+                TUtils.cropWithOtherAppBySafely(contextWrap, input, target, options, code);
             }
         } catch (IOException | RuntimeException e) {
             failCrop();
         }
+    }
+
+    // Copy external content and paths outside FileProvider on the same worker as picker results.
+    private void stageCropInput(Uri source, Uri destination, CropOptions options) {
+        int generation = selectionGeneration;
+        copyingCrop = source;
+        SystemPicker.copyForCrop(contextWrap.getActivity(), source, copies -> {
+            if (!isCurrent(generation)) {
+                if (copies != null) for (File copy : copies) copy.delete();
+            } else if (copies == null || copies.isEmpty()) {
+                failCrop();
+            } else {
+                copyingCrop = null;
+                pickerCropInputs.addAll(copies);
+                cropWithNonException(Uri.fromFile(copies.get(0)), destination, options);
+            }
+        });
     }
 
     private File cropDestination(Uri outPutUri) {
@@ -438,25 +585,43 @@ public class TakePhotoImpl implements TakePhoto {
     }
 
     // RESULT_OK alone does not guarantee that the other app wrote an image.
-    private static boolean hasImageBounds(File file) {
+    private static String imageType(File file) {
         try {
-            if (!file.isFile() || file.length() == 0) return false;
+            if (!file.isFile() || file.length() == 0) return null;
             BitmapFactory.Options bounds = new BitmapFactory.Options();
             bounds.inJustDecodeBounds = true;
             BitmapFactory.decodeFile(file.getPath(), bounds);
-            return bounds.outWidth > 0 && bounds.outHeight > 0;
+            return bounds.outWidth > 0 && bounds.outHeight > 0 ? bounds.outMimeType : null;
         } catch (RuntimeException unreadable) {
-            return false;
+            return null;
         }
+    }
+
+    private static String destinationType(File file) {
+        String name = file.getName().toLowerCase(java.util.Locale.ROOT);
+        if (name.endsWith(".png")) return "image/png";
+        if (name.endsWith(".jpg") || name.endsWith(".jpeg")) return "image/jpeg";
+        return null;
+    }
+
+    private static boolean matchesFormat(File file) {
+        String type = destinationType(file);
+        return type != null && type.equals(imageType(file));
     }
 
     private boolean finishCrop() {
         if (cropStage == null) return false;
+        // Another picker request can change outPutUri while the cropper is away.
+        // Check the expected row before promoting the staged file to that path.
+        if (multipleCrop != null && !multipleCrop.getOutUris().get(batchIndex).equals(outPutUri)) {
+            return false;
+        }
         try {
             IntentUtils.revokeCropOutput(contextWrap.getActivity(), cropStage);
             File destination = cropDestination(outPutUri);
             if (destination == null || !cropStage.getParentFile().equals(destination.getParentFile())) return false;
-            if (!hasImageBounds(cropStage) || !cropStage.renameTo(destination)) return false;
+            if (!matchesFormat(cropStage) || !destinationType(cropStage).equals(destinationType(destination))
+                || !cropStage.renameTo(destination)) return false;
             cropStage = null;
             return true;
         } catch (RuntimeException e) {
@@ -469,61 +634,40 @@ public class TakePhotoImpl implements TakePhoto {
             contextWrap.getActivity().getString(org.devio.takephoto.R.string.msg_crop_failed));
     }
 
-    private void cropContinue(boolean preSuccess) {
-        Map result = multipleCrop.setCropWithUri(outPutUri, preSuccess);
-        int index = (int) result.get("index");
-        boolean isLast = (boolean) result.get("isLast");
-
-        if (isLast) {
-            if (preSuccess) {
-                takeResult(TResult.of(multipleCrop.gettImages()));
-            } else {
-                takeResult(TResult.of(multipleCrop.gettImages()),
-                    outPutUri.getPath() + contextWrap.getActivity().getResources().getString(org.devio.takephoto.R.string.msg_crop_canceled));
-            }
+    private void completeBatchStep() {
+        multipleCrop.gettImages().get(batchIndex).setCropped(true);
+        if (batchIndex == multipleCrop.getOutUris().size() - 1) {
+            takeResult(TResult.of(multipleCrop.gettImages()));
         } else {
-            cropWithNonException(multipleCrop.getUris().get(index + 1), multipleCrop.getOutUris().get(index + 1), cropOptions);
+            batchIndex++;
+            cropWithNonException(multipleCrop.getUris().get(batchIndex),
+                multipleCrop.getOutUris().get(batchIndex), cropOptions);
         }
     }
 
     @Override
     public void onPickFromDocuments() {
-        selectPicture(true);
+        openSystemPicker(1, true, null, null);
     }
 
     @Override
     public void onPickFromGallery() {
-        selectPicture(false);
-    }
-
-    private void selectPicture(boolean document) {
-        this.fromType = TImage.FromType.OTHER;
-        if (!PermissionManager.TPermissionType.WAIT.equals(permissionType)) {
-            openSystemPicker(1, document);
-        }
+        openSystemPicker(1, false, null, null);
     }
 
     @Override
     public void onPickFromGalleryWithCrop(Uri outPutUri, CropOptions options) {
-        this.cropOptions = options;
-        this.outPutUri = outPutUri;
-        selectPicture(false);
+        openSystemPicker(1, false, outPutUri, options);
     }
 
     @Override
     public void onPickFromDocumentsWithCrop(Uri outPutUri, CropOptions options) {
-        this.cropOptions = options;
-        this.outPutUri = outPutUri;
-        selectPicture(true);
+        openSystemPicker(1, true, outPutUri, options);
     }
 
     @Override
     public void onPickFromCapture(Uri outPutUri) {
-        selectionGeneration++;
-        this.fromType = TImage.FromType.CAMERA;
-        if (PermissionManager.TPermissionType.WAIT.equals(permissionType)) {
-            return;
-        }
+        if (!beginRequest(TImage.FromType.CAMERA)) return;
         try {
             this.outPutUri = TUriParse.convertFileUriToFileProviderUri(contextWrap.getActivity(), outPutUri);
             String path = TUriParse.parseOwnUri(contextWrap.getActivity(), this.outPutUri);
@@ -534,7 +678,7 @@ public class TakePhotoImpl implements TakePhoto {
                 return;
             }
             TUtils.captureBySafely(contextWrap,
-                new TIntentWap(IntentUtils.getCaptureIntent(this.outPutUri), TConstant.RC_PICK_PICTURE_FROM_CAPTURE));
+                new TIntentWap(IntentUtils.getCaptureIntent(this.outPutUri), launch(TConstant.RC_PICK_PICTURE_FROM_CAPTURE)));
         } catch (RuntimeException e) {
             failMissingImage();
         } catch (TException e) {
@@ -545,11 +689,7 @@ public class TakePhotoImpl implements TakePhoto {
 
     @Override
     public void onPickFromCaptureWithCrop(Uri outPutUri, CropOptions options) {
-        selectionGeneration++;
-        this.fromType = TImage.FromType.CAMERA;
-        if (PermissionManager.TPermissionType.WAIT.equals(permissionType)) {
-            return;
-        }
+        if (!beginRequest(TImage.FromType.CAMERA)) return;
         this.cropOptions = options;
         this.outPutUri = outPutUri;
         // Never point the camera at the final crop destination.
@@ -562,7 +702,7 @@ public class TakePhotoImpl implements TakePhoto {
 
         try {
             TUtils.captureBySafely(contextWrap,
-                new TIntentWap(IntentUtils.getCaptureIntent(this.tempUri), TConstant.RC_PICK_PICTURE_FROM_CAPTURE_CROP));
+                new TIntentWap(IntentUtils.getCaptureIntent(this.tempUri), launch(TConstant.RC_PICK_PICTURE_FROM_CAPTURE_CROP)));
         } catch (RuntimeException unavailable) {
             failMissingImage();
         } catch (TException e) {
@@ -573,13 +713,13 @@ public class TakePhotoImpl implements TakePhoto {
 
     @Override
     public void onEnableCompress(CompressConfig config, boolean showCompressDialog) {
-        this.compressConfig = config;
-        this.showCompressDialog = showCompressDialog;
+        nextConfig = config;
+        nextDialog = showCompressDialog;
     }
 
     @Override
     public void setTakePhotoOptions(TakePhotoOptions options) {
-        this.takePhotoOptions = options;
+        nextOptions = options;
     }
 
     @Override
@@ -588,35 +728,48 @@ public class TakePhotoImpl implements TakePhoto {
     }
 
     private void takeResult(final TResult result, final String... message) {
-        // Keep asynchronous compression independent of the next picker request.
-        final CompressConfig config = compressConfig;
-        final boolean showDialog = showCompressDialog;
-        boolean cropFailed = multipleCrop != null && multipleCrop.hasFailed;
-        clearParams();
-
-        if (message.length > 0) {
-            listener.takeFail(result, message[0]);
+        if (message.length > 0 || (multipleCrop != null && multipleCrop.hasFailed)) {
+            clearParams();
+            listener.takeFail(result, message.length > 0 ? message[0] :
+                contextWrap.getActivity().getString(org.devio.takephoto.R.string.msg_crop_failed));
             return;
         }
-        if (cropFailed) {
-            listener.takeFail(result, contextWrap.getActivity().getString(org.devio.takephoto.R.string.msg_crop_failed));
-            return;
-        }
-        if (config == null) {
+        if (compressConfig == null) {
+            clearParams();
             listener.takeSuccess(result);
             return;
         }
-        final boolean discardCapture = !config.isEnableReserveRaw();
-        final ProgressDialog dialog = showDialog ? TUtils.showProgressDialog(contextWrap.getActivity(),
-            contextWrap.getActivity().getString(org.devio.takephoto.R.string.tip_compress)) : null;
-        CompressImageImpl.of(contextWrap.getActivity(), config, result.getImages(), new CompressImage.CompressListener() {
-            @Override
-            public void onCompressSuccess(ArrayList<TImage> images) {
-                for (TImage image : images) {
-                    if (image == null || !image.isCompressed()) {
-                        onCompressFailed(images, contextWrap.getActivity().getString(org.devio.takephoto.R.string.msg_compress_failed));
-                        return;
+        startCompression(result, false);
+    }
+
+    private void startCompression(TResult result, boolean pickerBatch) {
+        // No further external results belong to this batch. Keep only the
+        // compression inputs and options so recreation can restart the worker.
+        CompressConfig config = compressConfig;
+        boolean show = showCompressDialog;
+        clearParams();
+        compressConfig = config;
+        showCompressDialog = show;
+        ownsPickerBatch = pickerBatch;
+        compressing = result.getImages();
+        compressResult(result);
+    }
+
+    private void compressResult(TResult result) {
+        int generation = selectionGeneration;
+        Activity activity = contextWrap.getActivity();
+        boolean discardCapture = !compressConfig.isEnableReserveRaw();
+        if (showCompressDialog) {
+            progress = TUtils.showProgressDialog(activity, activity.getString(org.devio.takephoto.R.string.tip_compress));
+        }
+        CompressImageImpl.of(activity, compressConfig, result.getImages(), new CompressImage.CompressListener() {
+            @Override public void onCompressSuccess(ArrayList<TImage> images) {
+                if (!isCurrent(generation)) {
+                    // This worker created independent outputs. A newer request owns the UI.
+                    for (TImage image : images) {
+                        if (image.isCompressed() && image.getCompressPath() != null) new File(image.getCompressPath()).delete();
                     }
+                    return;
                 }
                 if (discardCapture && images.size() == 1) {
                     TImage image = images.get(0);
@@ -625,20 +778,16 @@ public class TakePhotoImpl implements TakePhoto {
                         image.setOriginalPath("");
                     }
                 }
-                dismissDialog();
+                ownsPickerBatch = false; // Successful selection copies now belong to the caller.
+                clearParams();
                 listener.takeSuccess(result);
             }
 
-            @Override
-            public void onCompressFailed(ArrayList<TImage> images, String msg) {
-                dismissDialog();
-                listener.takeFail(result, msg);
-            }
-
-            private void dismissDialog() {
-                if (dialog != null && !contextWrap.getActivity().isFinishing()) {
-                    dialog.dismiss();
-                }
+            @Override public void onCompressFailed(ArrayList<TImage> images, String msg) {
+                if (!isCurrent(generation)) return;
+                TResult failure = ownsPickerBatch ? TResult.of(new ArrayList<TImage>()) : result;
+                clearParams();
+                listener.takeFail(failure, msg);
             }
         }).compress();
     }
@@ -653,8 +802,34 @@ public class TakePhotoImpl implements TakePhoto {
         listener.takeCancel();
     }
 
+    private void dismissProgress() {
+        if (progress != null) {
+            Activity activity = contextWrap.getActivity();
+            if (activity != null && !activity.isDestroyed()) progress.dismiss();
+            progress = null;
+        }
+    }
+
     private void clearParams() {
         selectionGeneration++;
+        pendingCode = pendingAction = 0;
+        copyingSelection = null;
+        copyingCrop = null;
+        correctingCapture = 0;
+        if (ownsPickerBatch && compressing != null) {
+            // These are SystemPicker's disposable stream copies, never caller-supplied crop paths.
+            Activity activity = contextWrap.getActivity();
+            File cache = activity == null ? null : new File(activity.getCacheDir(), "takephoto_cache");
+            for (TImage image : compressing) {
+                File input = new File(image.getOriginalPath());
+                if (cache != null && cache.equals(input.getParentFile()) && input.getName().startsWith("picked-")) {
+                    input.delete();
+                }
+            }
+        }
+        ownsPickerBatch = false;
+        compressing = null;
+        dismissProgress();
         pickerLimit = 0;
         if (tempUri != null && contextWrap.getActivity() != null) {
             String path = TUriParse.parseOwnUri(contextWrap.getActivity(), tempUri);

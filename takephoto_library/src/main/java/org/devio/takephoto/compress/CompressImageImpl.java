@@ -18,9 +18,9 @@ import java.util.ArrayList;
  * Email:crazycodeboy@gmail.com
  */
 public class CompressImageImpl implements CompressImage {
-    private CompressImageUtil compressImageUtil;
-    private ArrayList<TImage> images;
-    private CompressImage.CompressListener listener;
+    private final CompressImageUtil compressImageUtil;
+    private final ArrayList<TImage> images;
+    private final CompressImage.CompressListener listener;
 
     public static CompressImage of(Context context, CompressConfig config, ArrayList<TImage> images,
         CompressImage.CompressListener listener) {
@@ -32,8 +32,8 @@ public class CompressImageImpl implements CompressImage {
     }
 
     private CompressImageImpl(Context context, CompressConfig config, ArrayList<TImage> images, CompressImage.CompressListener listener) {
-        compressImageUtil = new CompressImageUtil(context, config);
-        this.images = images;
+        compressImageUtil = new CompressImageUtil(context.getApplicationContext(), config);
+        this.images = images == null ? null : new ArrayList<>(images);
         this.listener = listener;
     }
 
@@ -43,64 +43,44 @@ public class CompressImageImpl implements CompressImage {
             listener.onCompressFailed(images, "No images to compress");
             return;
         }
-        for (TImage image : images) {
-            if (image == null) {
-                listener.onCompressFailed(images, "Missing image");
-                return;
-            }
+        if (new java.util.HashSet<>(images).size() != images.size()) {
+            listener.onCompressFailed(images, "Duplicate image object");
+            return;
         }
-        compress(images.get(0));
+        compressNext(new ArrayList<>());
     }
 
-    private void compress(final TImage image) {
-        if (TextUtils.isEmpty(image.getOriginalPath())) {
-            continueCompress(image, false);
+    // Keep new paths private until the whole batch succeeds. A caller may already
+    // have a valid compressPath from a previous run, which we must never delete.
+    private void compressNext(ArrayList<File> outputs) {
+        if (outputs.size() == images.size()) {
+            for (int i = 0; i < images.size(); i++) {
+                images.get(i).setCompressPath(outputs.get(i).getPath());
+                images.get(i).setCompressed(true);
+            }
+            listener.onCompressSuccess(images);
             return;
         }
-
-        File file = new File(image.getOriginalPath());
-        if (!file.isFile()) {
-            continueCompress(image, false);
+        TImage image = images.get(outputs.size());
+        if (image == null || TextUtils.isEmpty(image.getOriginalPath()) || !new File(image.getOriginalPath()).isFile()) {
+            fail(outputs, "Missing image");
             return;
         }
-
         compressImageUtil.compress(image.getOriginalPath(), new CompressImageUtil.CompressListener() {
-            @Override
-            public void onCompressSuccess(String imgPath) {
-                image.setCompressPath(imgPath);
-                continueCompress(image, true);
+            @Override public void onCompressSuccess(String path) {
+                outputs.add(new File(path));
+                compressNext(outputs);
             }
 
-            @Override
-            public void onCompressFailed(String imgPath, String msg) {
-                continueCompress(image, false, msg);
+            @Override public void onCompressFailed(String path, String message) {
+                fail(outputs, message);
             }
         });
     }
 
-    private void continueCompress(TImage image, boolean preSuccess, String... message) {
-        image.setCompressed(preSuccess);
-        int index = images.indexOf(image);
-        boolean isLast = index == images.size() - 1;
-        if (isLast) {
-            handleCompressCallBack(message);
-        } else {
-            compress(images.get(index + 1));
-        }
-    }
-
-    private void handleCompressCallBack(String... message) {
-        if (message.length > 0) {
-            listener.onCompressFailed(images, message[0]);
-            return;
-        }
-
-        for (TImage image : images) {
-            if (!image.isCompressed()) {
-                listener.onCompressFailed(images, "Image compression failed");
-                return;
-            }
-        }
-        listener.onCompressSuccess(images);
+    private void fail(ArrayList<File> outputs, String message) {
+        for (File output : outputs) output.delete();
+        outputs.clear();
+        listener.onCompressFailed(images, message);
     }
 }

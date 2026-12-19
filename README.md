@@ -1,32 +1,32 @@
 # TakePhoto
 
-<img align="right" src="docs/images/quickstart.png" width="210" alt="TakePhoto 在 Android 15 上将示例插画从 95.6 KiB 转为 51.1 KiB 的 JPEG">
+<img align="right" src="docs/images/quickstart-502.png" width="210" alt="TakePhoto 在 Android 13 上生成带半透明边缘的 PNG 头像">
 
-**Android 拍照、系统选图、多选、裁剪和 JPEG 压缩。** 适合要把照片处理成上传文件，或正在迁移旧版 TakePhoto 的应用。
+**Android 拍照、系统选图、多选、裁剪与图片压缩。** 适合要把照片处理成上传文件，或正在迁移旧版 TakePhoto 的应用。
 
-AndroidX photo picker, camera, crop and JPEG compression. [Install from Maven Central](docs/android-build.md#add-to-an-android-app) or [try the standalone sample](https://github.com/crazycodeboy/TakePhoto/releases/download/v5.0.1/takephoto-5.0.1-quickstart.zip) without personal photos.
+AndroidX photo picker, camera, crop and compression with transparent PNG support. [Install from Maven Central](docs/android-build.md#add-to-an-android-app) or [try the standalone sample](https://github.com/crazycodeboy/TakePhoto/releases/download/v5.0.2/takephoto-5.0.2-quickstart.zip) without personal photos.
 
-**[5.0.1](docs/releases/5.0.1.md) · Android 5.0+（API 21）· AndroidX**
+**[5.0.2](docs/releases/5.0.2.md) · Android 5.0+（API 21）· AndroidX**
 
 ### 从 Maven Central 接入
 
 项目已配置 `google()` 和 `mavenCentral()` 时，在应用模块的 `dependencies` 中添加这一行即可。
 
 ```kotlin
-implementation("com.geekailab:takephoto:5.0.1")
+implementation("com.geekailab:takephoto:5.0.2")
 ```
 
 从 5.0.0 升级时，替换旧依赖并移除仅为 TakePhoto ZIP 添加的本地仓库。Java 导入路径不变。[接入与回调](docs/android-build.md) · [4.x 迁移清单](docs/migration.md)
 
-**批量裁剪修复**　如果第一张照片的输出指向第二张原图，5.0.1 会在裁剪开始前报告失败。每个输出都要使用独立的新文件。[查看保护范围和测试](docs/android-build.md#批量裁剪怎样保护原图)
+**从 5.0.1 升级**　连续选图时，迟到的结果不会再交给新请求。自行集成的页面请移除固定请求码过滤，并在上传前检查文件格式。透明 PNG 可保留透明度，符合限制的 GIF 可保留动画。[查看升级清单与测试结果](docs/releases/5.0.2.md)
 
 ### 不用个人照片，先试一次
 
-1. 下载[可直接打开的 Android 工程](https://github.com/crazycodeboy/TakePhoto/releases/download/v5.0.1/takephoto-5.0.1-quickstart.zip)，解压后用 Android Studio 打开 `TakePhotoQuickstart`。
+1. 下载[可直接打开的 Android 工程](https://github.com/crazycodeboy/TakePhoto/releases/download/v5.0.2/takephoto-5.0.2-quickstart.zip)，解压后用 Android Studio 打开 `TakePhotoQuickstart`。
 2. 使用 JDK 17 和 Android SDK 36 运行。首次构建需联网。示例会在设备上绘制一张插画，将它转成不超过 64 KiB 的 JPEG。
-3. 查看实际大小与尺寸，再试选图、拍照和取消。右图是一次 Android 15 模拟器实测，压缩结果随图片与设备变化。
+3. 点“透明 PNG”，查看头像的半透明边框和输出大小，再试选图、拍照和取消。右图来自 Android 13 模拟器。
 
-[下载本地 Maven ZIP](https://github.com/crazycodeboy/TakePhoto/releases/download/v5.0.1/takephoto-5.0.1-maven.zip) · [发布说明与校验文件](https://github.com/crazycodeboy/TakePhoto/releases/tag/v5.0.1) · [相册安全测试](tests/photo-safety/README.md) · [Apache 2.0](LICENSE)
+[下载本地 Maven ZIP](https://github.com/crazycodeboy/TakePhoto/releases/download/v5.0.2/takephoto-5.0.2-maven.zip) · [发布说明与校验文件](https://github.com/crazycodeboy/TakePhoto/releases/tag/v5.0.2) · [相册安全测试](tests/photo-safety/README.md) · [Apache 2.0](LICENSE)
 
 <br clear="right">
 
@@ -63,7 +63,7 @@ node tests/photo-safety/run.mjs --compare
 | 两个目录都有 `photo.jpg` | 两个结果指向同一路径 | 分别生成可读的 JPEG |
 | 开启质量压缩，1 KiB 上限无法满足 | 返回超限文件 | 报告失败 |
 | 取消裁剪，返回空 Intent，目标已有旧 JPEG | 可能压缩并返回旧图 | 只回调取消，保留旧目标 |
-| [全部断言](tests/photo-safety/PhotoSafety.java) | 两版各 **8 / 27 通过** | **27 / 27 通过** |
+| [全部断言](tests/photo-safety/PhotoSafety.java) | 两版各 **11 / 35 通过** | **35 / 35 通过** |
 
 断言会重复覆盖同一根因。实验在 JVM 上使用真实文件读写和 Java ImageIO 编解码，Android 平台接口使用[测试替身](tests/photo-safety/fixtures.mjs)。只想检查当前源码时可去掉 `--compare`。
 
@@ -71,7 +71,7 @@ node tests/photo-safety/run.mjs --compare
 
 [运行示例和设备测试](docs/android-build.md) · [查看 Android 用例](takephoto_library/src/androidTest/java/org/devio/takephoto/ImageFlowTest.java)
 
-5.0.1 在 Android 5.0、15、16 模拟器上各通过 23 项设备测试，包括批量裁剪路径冲突、取消、单张裁剪时页面重建、EXIF 旋转副本、选图数量和两种压缩器。测试宿主模拟了外部 Activity 的返回。尚未覆盖厂商真机、低内存大图、进程被杀和云端 URI 断流。
+5.0.2 在 Android 13、14、15、16 模拟器上各通过 58 项设备测试，另测了跨进程恢复和连续操作。测试宿主控制外部 Activity 的返回。厂商相机、极端内存压力和云端 URI 断流仍需在目标设备上验证。
 
 ## 维护已有应用
 
