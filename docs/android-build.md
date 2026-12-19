@@ -81,6 +81,16 @@ private void capturePhoto() {
 | 纠偏与清理 | `ImageRotateUtil.correctImage` 返回 `Uri` 并可能抛出 `TException`。旋转写入 JPEG 副本，元数据可能变化。默认保留原图。`enableReserveRaw(false)` 仍可能在成功压缩后删除单张相机输入。 |
 | 体积控制 | `setMaxSize` 单位是字节。内置质量压缩开启时，达不到上限会失败。像素采样可能比上限更小。Luban 由新版适配器提供，宽高及字节上限应为正数。用测试图验证清晰度、大小和方向。 |
 
+## 批量裁剪怎样保护原图
+
+**5.0.0 使用建议**　直接调用 `onCrop(MultipleCrop, options)` 时，如果第一张的输出指向第二张的输入，完成第一张就会替换第二张原图。此时取消后续操作也无法恢复。只比较同一行的输入和输出会漏掉这种情况。
+
+用 `MultipleCrop.of(inputs, activity, TImage.FromType.OTHER)` 让库为每项分配独立的临时路径。系统多选裁剪入口已使用自动分配。自行指定输出时，给每一项创建新文件，所有目标互不重复且避开整批输入。发起请求后不要再修改传入的列表。成功时从回调的 `TResult.getImages()` 读取结果。
+
+**当前源码的额外检查**　启动第一张裁剪前，库会复制列表并比较本地文件和 TakePhoto FileProvider URI 对应的规范路径。发现输入输出冲突或重复目标时整批回调一次 `takeFail`。同一张原图可以裁两次，只要输出各自独立。第三方内容 URI 可能无法映射到本地路径，仍应始终使用新目标。这项检查尚未包含在 5.0.0 下载包中。
+
+用 [ImageFlowTest](../takephoto_library/src/androidTest/java/org/devio/takephoto/ImageFlowTest.java) 的 `batchCannotOverwriteTheNextInputThroughAProviderAlias` 可复现。测试用程序生成红、蓝两张 JPEG，把蓝图的 TakePhoto 内容 URI 设为红图的输出，用 SHA-256 核对原图。请勿用个人照片测试覆盖行为。
+
 ## 从源码构建
 
 源码使用 Gradle 8.14.3、Android Gradle Plugin 8.10.1 和 JDK 17。依赖从 Google Maven 和 Maven Central 解析。运行下列命令会在项目构建目录生成 Maven 仓库和两份 ZIP，无需发布凭据，也不会推送到远端。

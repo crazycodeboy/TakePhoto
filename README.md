@@ -66,9 +66,11 @@ node tests/photo-safety/run.mjs --compare
 
 [运行示例和设备测试](docs/android-build.md) · [查看 Android 用例](takephoto_library/src/androidTest/java/org/devio/takephoto/ImageFlowTest.java)
 
-Android 5.0、15、16 模拟器各通过 18 项设备测试，覆盖相机输出防覆盖、取消、单张裁剪时页面重建、EXIF 旋转副本、选图数量和两种压缩器。Android 15 上另行操作了系统选图、拍照、裁剪保存与取消。尚未覆盖厂商真机、低内存大图、进程被杀和云端 URI 断流。
+5.0.0 发布时，Android 5.0、15、16 模拟器各通过 18 项设备测试，覆盖相机输出防覆盖、取消、单张裁剪时页面重建、EXIF 旋转副本、选图数量和两种压缩器。Android 15 上另行操作了系统选图、拍照、裁剪保存与取消。尚未覆盖厂商真机、低内存大图、进程被杀和云端 URI 断流。
 
 ## 维护已有应用
+
+**5.0.0 批量裁剪提醒**　自行指定输出时，第一张的目标可能覆盖下一张的原图。请为每项分配独立的新目标。参见[安全用法和回归测试](docs/android-build.md#批量裁剪怎样保护原图)。
 
 - **排查风险**　按[迁移清单](docs/migration.md)检查调用顺序、输入归属、压缩配置和上传前校验。
 - **查找旧 API**　[拍照与选图](docs/legacy-4.x.md#获取图片) · [裁剪](docs/legacy-4.x.md#裁剪图片) · [压缩](docs/legacy-4.x.md#压缩图片) · [示例工程](simple/)
