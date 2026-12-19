@@ -39,11 +39,11 @@ FAIL     FAIL     PASS     No in-place fallback when cache fails
 
 The results measure individual assertions. Several rows can share one root cause. The suite also covers corrupt input, a blocked cache directory, an unattainable byte limit, an empty selection and saving the source type across a simulated activity recreation.
 
-The 27 assertions include empty crop intents, stale output, batch cancellation and successful delivery. Each historical version passes 8 of 27. The current checkout passes 27. The two baseline columns describe tests with synthetic, writable files.
+The suite also checks temporary filename extensions and batch results. For [#507](https://github.com/crazycodeboy/TakePhoto/issues/507), an unknown output URI or missing image must stop the batch without marking an unrelated image as cropped. The final line reports the pass count for each revision.
 
 ## Android verification
 
-The suite uses Java ImageIO for JPEG I/O. It substitutes Android collaborators, runs posted callbacks immediately and uses file URIs. It does not exercise Android codecs or sampling, content providers, permissions, the real main thread, process death, UI, external crop applications, EXIF correction or Luban. A green run cannot certify an APK, AAR or target SDK.
+The suite uses Java ImageIO for JPEG I/O. It substitutes Android collaborators, runs posted callbacks immediately and uses file URIs plus a simulated content provider. It does not exercise Android codecs or sampling, real providers, permissions, the real main thread, process death, UI, external crop applications, EXIF correction or Luban. A green run cannot certify an APK, AAR or target SDK.
 
 To exercise Android APIs, install JDK 17, Android SDK Platform 36 and Build Tools 35.0.0. Start an API 21, 35 or 36 emulator. Run the following from the repository root. Use `gradlew.bat` on Windows.
 
@@ -52,7 +52,9 @@ To exercise Android APIs, install JDK 17, Android SDK Platform 36 and Build Tool
 ./gradlew :takephoto_library:connectedDebugAndroidTest
 ```
 
-The [instrumentation suite](../../takephoto_library/src/androidTest/java/org/devio/takephoto/ImageFlowTest.java) controls external results while exercising Android file grants, JPEG codecs, EXIF and callback delivery. See the [build and migration guide](../../docs/android-build.md) for device coverage and the [standalone sample](../../examples/quickstart/README.md) to try the release package. After changing a cropper or theme, test the actual buttons separately. The callback suite supplies its own results.
+The [instrumentation suite](../../takephoto_library/src/androidTest/java/org/devio/takephoto/ImageFlowTest.java) controls external results while exercising Android file grants, JPEG codecs, EXIF and callback delivery. It delivers a late batch result after a new selection changes the destination. The library must discard the staged file, leave the other photo intact and report a single failure. In your app, wait for a terminal callback before reusing a TakePhoto instance.
+
+See the [build and migration guide](../../docs/android-build.md) for device coverage and the [standalone sample](../../examples/quickstart/README.md) to try the release package. After changing a cropper or theme, test the actual buttons separately. The callback suite supplies its own results.
 
 For an app that still ships an older copy, process a **disposable copy** of each image, keep the original and validate the actual output before upload. The source changes here do not update installed apps. If you [report a case](https://github.com/crazycodeboy/TakePhoto/issues/new), include the source version, device/API level, request sequence and compression settings. Use generated fixtures and remove private paths and metadata.
 

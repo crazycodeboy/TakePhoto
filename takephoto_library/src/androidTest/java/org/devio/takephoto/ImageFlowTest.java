@@ -177,6 +177,36 @@ public class ImageFlowTest {
         scenario.onActivity(a -> a.api.onActivityResult(a.code, Activity.RESULT_OK, null));
     }
 
+    @Test public void lateBatchResultCannotReplaceAnotherRequestsPhoto() throws Exception {
+        byte[] original = digest(source), other = digest(target);
+        File first = new File(source.getPath() + ".first.jpg");
+        File second = new File(source.getPath() + ".second.jpg");
+        try {
+            startBatch(pair(Uri.fromFile(source), Uri.fromFile(source)),
+                pair(Uri.fromFile(first), Uri.fromFile(second)));
+            assertEquals(TConstant.RC_CROP, host.code);
+            Uri stage = host.output;
+            writePhoto(stage, Color.GREEN);
+            File staged = new File(TUriParse.parseOwnUri(host, stage));
+            assertTrue(staged.exists());
+            // A new selection changes the shared output before the first cropper returns.
+            scenario.onActivity(a -> a.api.onPickFromGalleryWithCrop(Uri.fromFile(target),
+                new CropOptions.Builder().create()));
+            assertEquals(SystemPicker.REQUEST, host.code);
+            scenario.onActivity(a -> a.api.onActivityResult(TConstant.RC_CROP, Activity.RESULT_OK, null));
+            expect("fail");
+            assertArrayEquals(original, digest(source));
+            assertArrayEquals(other, digest(target));
+            assertFalse(staged.exists());
+            assertFalse(first.exists());
+            assertFalse(second.exists());
+            assertEquals("must not start another crop", SystemPicker.REQUEST, host.code);
+        } finally {
+            first.delete();
+            second.delete();
+        }
+    }
+
     @Test public void batchCannotOverwriteTheNextInputThroughAProviderAlias() throws Exception {
         byte[] first = digest(source), second = digest(target);
         File other = new File(source.getParentFile(), source.getName() + ".other.jpg");

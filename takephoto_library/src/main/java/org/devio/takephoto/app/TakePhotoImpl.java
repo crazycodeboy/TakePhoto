@@ -35,7 +35,6 @@ import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.Map;
 
 /**
  * - 支持通过相机拍照获取图片
@@ -66,6 +65,7 @@ public class TakePhotoImpl implements TakePhoto {
     private TakePhotoOptions takePhotoOptions;
     private CompressConfig compressConfig;
     private MultipleCrop multipleCrop;
+    private int batchIndex;
     // Only this request's fresh file may be promoted to the requested destination.
     private File cropStage;
     private boolean interruptedBatch;
@@ -253,7 +253,7 @@ public class TakePhotoImpl implements TakePhoto {
                 } else if (resultCode != Activity.RESULT_OK || interruptedBatch || !finishCrop()) {
                     failCrop();
                 } else if (multipleCrop != null) {
-                    cropContinue(true);
+                    completeBatchStep();
                 } else {
                     TImage image = TImage.of(TUriParse.parseOwnUri(contextWrap.getActivity(), outPutUri), fromType);
                     image.setCropped(true);
@@ -353,6 +353,7 @@ public class TakePhotoImpl implements TakePhoto {
             failCrop();
             return;
         }
+        batchIndex = 0;
         onCrop(this.multipleCrop.getUris().get(0), this.multipleCrop.getOutUris().get(0), options);
     }
 
@@ -452,6 +453,11 @@ public class TakePhotoImpl implements TakePhoto {
 
     private boolean finishCrop() {
         if (cropStage == null) return false;
+        // Another picker request can change outPutUri while the cropper is away.
+        // Check the expected row before promoting the staged file to that path.
+        if (multipleCrop != null && !multipleCrop.getOutUris().get(batchIndex).equals(outPutUri)) {
+            return false;
+        }
         try {
             IntentUtils.revokeCropOutput(contextWrap.getActivity(), cropStage);
             File destination = cropDestination(outPutUri);
@@ -469,20 +475,14 @@ public class TakePhotoImpl implements TakePhoto {
             contextWrap.getActivity().getString(org.devio.takephoto.R.string.msg_crop_failed));
     }
 
-    private void cropContinue(boolean preSuccess) {
-        Map result = multipleCrop.setCropWithUri(outPutUri, preSuccess);
-        int index = (int) result.get("index");
-        boolean isLast = (boolean) result.get("isLast");
-
-        if (isLast) {
-            if (preSuccess) {
-                takeResult(TResult.of(multipleCrop.gettImages()));
-            } else {
-                takeResult(TResult.of(multipleCrop.gettImages()),
-                    outPutUri.getPath() + contextWrap.getActivity().getResources().getString(org.devio.takephoto.R.string.msg_crop_canceled));
-            }
+    private void completeBatchStep() {
+        multipleCrop.gettImages().get(batchIndex).setCropped(true);
+        if (batchIndex == multipleCrop.getOutUris().size() - 1) {
+            takeResult(TResult.of(multipleCrop.gettImages()));
         } else {
-            cropWithNonException(multipleCrop.getUris().get(index + 1), multipleCrop.getOutUris().get(index + 1), cropOptions);
+            batchIndex++;
+            cropWithNonException(multipleCrop.getUris().get(batchIndex),
+                multipleCrop.getOutUris().get(batchIndex), cropOptions);
         }
     }
 

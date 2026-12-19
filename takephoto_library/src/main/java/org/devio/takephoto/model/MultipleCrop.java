@@ -75,17 +75,21 @@ public class MultipleCrop {
      * 为被裁切的图片设置已被裁切的标识
      *
      * @param uri 被裁切的图片
-     * @return 该图片是否是最后一张
+     * @return index 为输出位置，isLast 表示是否停止。未匹配到有效图片时
+     *         index 为 -1，isLast 和 hasFailed 均为 true。
      */
     public Map setCropWithUri(Uri uri, boolean cropped) {
-        if (!cropped) {
+        int index = uri == null || outUris == null ? -1 : outUris.indexOf(uri);
+        if (index < 0 || tImages == null || index >= tImages.size() || tImages.get(index) == null) {
+            index = -1;
             hasFailed = true;
+        } else {
+            tImages.get(index).setCropped(cropped);
+            if (!cropped) hasFailed = true;
         }
-        int index = outUris.indexOf(uri);
-        tImages.get(index).setCropped(cropped);
-        Map result = new HashMap();
+        Map<String, Object> result = new HashMap<>();
         result.put("index", index);
-        result.put("isLast", index == outUris.size() - 1 ? true : false);
+        result.put("isLast", index < 0 || index == outUris.size() - 1);
         return result;
     }
 }
