@@ -415,6 +415,54 @@ public class ImageFlowTest {
         copy.delete();
     }
 
+    @Test public void cameraCorrectionHandlesAllEightExifOrientations() throws Exception {
+        int[] colors = { Color.RED, Color.GREEN, Color.BLUE, Color.YELLOW };
+        // Original corners read left to right, top to bottom. Rows correspond to EXIF 1..8.
+        String[] expected = { "0123", "1032", "3210", "2301", "0213", "2031", "3120", "1302" };
+        Bitmap pattern = Bitmap.createBitmap(80, 40, Bitmap.Config.ARGB_8888);
+        for (int y = 0; y < 40; y++) {
+            for (int x = 0; x < 80; x++) {
+                pattern.setPixel(x, y, colors[(y / 20) * 2 + x / 40]);
+            }
+        }
+        try (OutputStream stream = host.getContentResolver().openOutputStream(Uri.fromFile(source))) {
+            assertTrue(pattern.compress(Bitmap.CompressFormat.JPEG, 100, stream));
+        } finally {
+            pattern.recycle();
+        }
+        ArrayList<Integer> mismatches = new ArrayList<>();
+        for (int tag = 1; tag <= 8; tag++) {
+            ExifInterface exif = new ExifInterface(source.getPath());
+            exif.setAttribute(ExifInterface.TAG_ORIENTATION, String.valueOf(tag));
+            exif.saveAttributes();
+            byte[] before = digest(source);
+            scenario.onActivity(a -> {
+                a.api.setTakePhotoOptions(new TakePhotoOptions.Builder().setCorrectImage(true).create());
+                startCamera(a, source);
+                a.api.onActivityResult(a.code, Activity.RESULT_OK, null);
+            });
+            expect("ok");
+            assertArrayEquals(before, digest(source));
+            File output = new File(host.result.getImage().getOriginalPath());
+            Bitmap photo = BitmapFactory.decodeFile(output.getPath());
+            try {
+                int w = photo.getWidth(), h = photo.getHeight();
+                boolean matches = w == (tag < 5 ? 80 : 40) && h == (tag < 5 ? 40 : 80);
+                for (int i = 0; i < 4; i++) {
+                    int pixel = photo.getPixel(w * (1 + 2 * (i % 2)) / 4, h * (1 + 2 * (i / 2)) / 4);
+                    int color = colors[expected[tag - 1].charAt(i) - '0'];
+                    // JPEG is lossy. Compare the dominant channels at each quadrant's center.
+                    matches &= (pixel & 0x00808080) == (color & 0x00808080);
+                }
+                if (!matches) mismatches.add(tag);
+            } finally {
+                photo.recycle();
+                if (!source.getCanonicalFile().equals(output.getCanonicalFile())) output.delete();
+            }
+        }
+        assertTrue("Unexpected EXIF orientations " + mismatches, mismatches.isEmpty());
+    }
+
     @Test public void compressionRunsWithAndroidCodecAndPreservesCapture() throws Exception {
         byte[] before = digest(source);
         scenario.onActivity(a -> {

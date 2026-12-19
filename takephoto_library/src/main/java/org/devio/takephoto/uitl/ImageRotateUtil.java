@@ -35,7 +35,7 @@ public class ImageRotateUtil {
     /**
      * 纠正照片的旋转角度
      *
-     * @return The original URI when no rotation is needed, otherwise a new cache URI.
+     * @return The original URI when no transform is needed, otherwise a new cache URI.
      */
     public Uri correctImage(Context context, Uri path) throws TException {
         String imagePath = TUriParse.parseOwnUri(context, path);
@@ -45,12 +45,10 @@ public class ImageRotateUtil {
         Bitmap rotated = null;
         boolean complete = false;
         try {
-            int degree = getBitmapDegree(imagePath);
-            if (degree == 0) return path;
+            Matrix matrix = orientationTransform(imagePath);
+            if (matrix.isIdentity()) return path;
             input = BitmapFactory.decodeFile(imagePath);
             if (input == null) throw new IOException("Cannot decode image");
-            Matrix matrix = new Matrix();
-            matrix.postRotate(degree);
             rotated = Bitmap.createBitmap(input, 0, 0, input.getWidth(), input.getHeight(), matrix, true);
             output = PhotoFiles.createOutput(context.getCacheDir());
             FileOutputStream stream = new FileOutputStream(output);
@@ -74,33 +72,16 @@ public class ImageRotateUtil {
         }
     }
 
-    /**
-     * 读取图片的旋转的角度
-     *
-     * @param path 图片绝对路径
-     * @return 图片的旋转角度
-     */
-    private int getBitmapDegree(String path) {
-        int degree = 0;
+    private Matrix orientationTransform(String path) {
+        Matrix matrix = new Matrix();
         try {
-            // 从指定路径下读取图片，并获取其EXIF信息
-            ExifInterface exifInterface = new ExifInterface(path);
-            // 获取图片的旋转信息
-            int orientation = exifInterface.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL);
-            switch (orientation) {
-                case ExifInterface.ORIENTATION_ROTATE_90:
-                    degree = 90;
-                    break;
-                case ExifInterface.ORIENTATION_ROTATE_180:
-                    degree = 180;
-                    break;
-                case ExifInterface.ORIENTATION_ROTATE_270:
-                    degree = 270;
-                    break;
-            }
-        } catch (IOException e) {
-            e.printStackTrace();
+            ExifInterface exif = new ExifInterface(path);
+            // AndroidX expresses mirrored orientations as a horizontal flip followed by rotation.
+            if (exif.isFlipped()) matrix.setScale(-1f, 1f);
+            matrix.postRotate(exif.getRotationDegrees());
+        } catch (IOException ignored) {
+            // Preserve the original URI if the orientation cannot be read.
         }
-        return degree;
+        return matrix;
     }
 }
