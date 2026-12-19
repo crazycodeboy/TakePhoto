@@ -62,7 +62,11 @@ export function writeFixtures(out, pkgName, legacy) {
     a('webkit.MimeTypeMap',`public class MimeTypeMap {
     public static MimeTypeMap getSingleton(){return new MimeTypeMap();}
     public String getExtensionFromMimeType(String s){return null;}
-    public static String getFileExtensionFromUrl(String s){return s.substring(s.lastIndexOf(".")+1);}}`);
+    public static String getFileExtensionFromUrl(String s){
+        String name=new java.io.File(s).getName();
+        int dot=name.lastIndexOf('.');
+        return dot<0 ? "" : name.substring(dot+1);
+    }}`);
     a('os.Build',`public class Build {
     public static String MANUFACTURER="test";
     public static class VERSION {

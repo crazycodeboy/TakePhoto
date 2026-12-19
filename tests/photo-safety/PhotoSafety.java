@@ -1,5 +1,7 @@
 import android.app.Activity;
+import android.content.ContentResolver;
 import android.content.Intent;
+import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
 import com.darsh.multipleimageselect.models.Image;
@@ -10,6 +12,7 @@ import org.devio.takephoto.model.CropOptions;
 import org.devio.takephoto.model.MultipleCrop;
 import org.devio.takephoto.model.TImage;
 import org.devio.takephoto.model.TResult;
+import org.devio.takephoto.uitl.TImageFiles;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
@@ -270,6 +273,36 @@ public class PhotoSafety {
         check("Cancel a batch without returning a stale item", batch.await().state().equals("cancel"));
     }
 
+    private void tempFileExtensions() throws Exception {
+        Path image = jpeg("camera/photo.jpg", 20);
+        // A provider can expose an opaque URI with no MIME type but a usable local filename.
+        Uri opaque = new Uri("/images/123") {
+            @Override public String getScheme() { return "content"; }
+            @Override public String getAuthority() { return "test.provider"; }
+        };
+        ContentResolver resolver = new ContentResolver() {
+            @Override public Cursor query(Uri uri, String[] columns, String where, String[] args, String order) {
+                return new Cursor() {
+                    public boolean moveToFirst() { return true; }
+                    public int getColumnIndex(String name) { return 0; }
+                    public String getString(int index) { return image.toString(); }
+                    public void close() {}
+                };
+            }
+        };
+        Activity activity = new Activity() {
+            @Override public ContentResolver getContentResolver() { return resolver; }
+        };
+        activity.cache = root.toFile();
+        Uri file = Uri.fromFile(image.toFile());
+        check("Plain extension gives a single .jpg suffix",
+            TImageFiles.getTempFile(activity, file).getName().matches("[^.]+[.]jpg"));
+        check("Provider filename fallback gives a single .jpg suffix",
+            TImageFiles.getTempFile(activity, opaque).getName().matches("[^.]+[.]jpg"));
+        check("Filename helper preserves the dot for File.createTempFile",
+            ".jpg".equals(TImageFiles.getMimeTypeByFileName("photo.jpg")));
+    }
+
     public static void main(String[] args) throws Exception {
         var test = new PhotoSafety();
         test.cameraPolicy(true);
@@ -280,5 +313,6 @@ public class PhotoSafety {
         test.files();
         test.lifecycle();
         test.cropResults();
+        test.tempFileExtensions();
     }
 }
