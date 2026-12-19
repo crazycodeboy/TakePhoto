@@ -118,6 +118,17 @@ public class PhotoSafety {
         }
     }
 
+    private void cameraVisibility() throws Exception {
+        Host host = new Host();
+        android.content.pm.PackageManager.hidden = true;
+        try {
+            host.api.onPickFromCapture(Uri.fromFile(root.resolve("hidden-camera.jpg").toFile()));
+            check("Camera launches when query is filtered", host.activity.launched != null && host.events.isEmpty());
+        } finally {
+            android.content.pm.PackageManager.hidden = false;
+        }
+    }
+
     private void cameraPolicy(boolean keep) throws Exception {
         var host = new Host();
         Path camera = jpeg("camera-" + keep + ".jpg", 1);
@@ -247,6 +258,21 @@ public class PhotoSafety {
             && (staleFile ? unchanged(output, old) : !Files.exists(output)));
     }
 
+    private void blockedExternalCrop() throws Exception {
+        Host host = new Host();
+        Path input = jpeg("vendor.jpg", 4);
+        Path dest = root.resolve("vendor-output.jpg");
+        host.activity.rejectExternalCrop = true;
+        try {
+            host.api.onCrop(Uri.fromFile(input.toFile()), Uri.fromFile(dest.toFile()), new CropOptions.Builder().create());
+        } catch (SecurityException ignored) {
+            // Historical implementations propagate a vendor's refusal.
+        }
+        boolean launched = host.activity.launched != null && host.activity.launched.internal;
+        check("Blocked external crop falls back to the built-in activity", launched && host.events.isEmpty());
+        if (launched) host.api.onActivityResult(host.activity.launchedCode, Activity.RESULT_CANCELED, null);
+    }
+
     private void cropResults() throws Exception {
         cropCancel(false, false, false);
         cropCancel(true, false, false);
@@ -368,6 +394,7 @@ public class PhotoSafety {
 
     public static void main(String[] args) throws Exception {
         var test = new PhotoSafety();
+        test.cameraVisibility();
         test.cameraPolicy(true);
         test.cameraPolicy(false);
         test.galleryAfter("fresh");
@@ -375,6 +402,7 @@ public class PhotoSafety {
         test.galleryAfter("success");
         test.files();
         test.lifecycle();
+        test.blockedExternalCrop();
         test.cropResults();
         test.tempFileExtensions();
         test.batchOutputLookup();

@@ -258,8 +258,10 @@ public class TakePhotoImpl implements TakePhoto {
             case TConstant.RC_PICK_PICTURE_FROM_CAPTURE:
                 if (resultCode == Activity.RESULT_OK) {
                     handleCapture(action == TConstant.RC_PICK_PICTURE_FROM_CAPTURE_CROP);
-                } else {
+                } else if (resultCode == Activity.RESULT_CANCELED) {
                     cancelRequest();
+                } else {
+                    failMissingImage();
                 }
                 break;
             case TConstant.RC_CROP://裁剪照片返回结果
@@ -324,7 +326,8 @@ public class TakePhotoImpl implements TakePhoto {
     private void copySelection(ArrayList<Uri> items) {
         copyingSelection = items;
         int generation = selectionGeneration;
-        SystemPicker.copySelection(contextWrap.getActivity(), items, copies -> {
+        boolean correct = takePhotoOptions != null && takePhotoOptions.isCorrectImage();
+        SystemPicker.copySelection(contextWrap.getActivity(), items, correct, copies -> {
             if (!isCurrent(generation)) {
                 if (copies != null) for (File copy : copies) copy.delete();
                 return;
@@ -460,6 +463,58 @@ public class TakePhotoImpl implements TakePhoto {
             && (contextWrap.getFragment() == null || contextWrap.getFragment().getActivity() == activity);
     }
 
+    // A camera may finish its Activity before closing EXTRA_OUTPUT. Wait off the UI
+    // thread for two equal non-empty lengths, with a bounded retry for slow writers.
+    private static boolean awaitCapture(File file) throws InterruptedException {
+        long previous = file.length();
+        int[] delays = {40, 80, 160, 240, 320, 160};
+        for (int index = 0; index < delays.length; index++) {
+            Thread.sleep(delays[index]);
+            long current = file.length();
+            if (current > 0 && current == previous && matchesFormat(file)
+                && completeCapture(file, index == delays.length - 1) && current == file.length()) return true;
+            previous = current;
+        }
+        return false;
+    }
+
+    private static boolean completeCapture(File file, boolean lastAttempt) {
+        try (java.io.RandomAccessFile input = new java.io.RandomAccessFile(file, "r")) {
+            if ("image/png".equals(destinationType(file))) {
+                input.seek(input.length() - 8);
+                return input.readInt() == 0x49454e44; // IEND
+            }
+            // BitmapFactory can read dimensions long before the camera finishes the scan.
+            input.seek(input.length() - 2);
+            if (input.readUnsignedShort() == 0xffd9) return true;
+            if (!lastAttempt) return false;
+            // Motion photos and vendor trailers may follow EOI. Skip APP segments,
+            // including any EXIF thumbnail, before looking for the main image's EOI.
+            input.seek(2);
+            for (int i = 0; i < 1024; i++) {
+                int marker = input.readUnsignedShort();
+                if ((marker & 0xff00) != 0xff00) return false;
+                int length = input.readUnsignedShort();
+                if (length < 2) return false;
+                input.seek(input.getFilePointer() + length - 2);
+                if (marker != 0xffda) continue;
+                byte[] buffer = new byte[16384];
+                boolean prefix = false;
+                int count;
+                while ((count = input.read(buffer)) != -1) {
+                    for (int j = 0; j < count; j++) {
+                        if (prefix && buffer[j] == (byte) 0xd9) return true;
+                        prefix = buffer[j] == (byte) 0xff;
+                    }
+                }
+                return false;
+            }
+        } catch (IOException ignored) {
+            // The camera may still be creating or replacing the file.
+        }
+        return false;
+    }
+
     private void handleCapture(boolean crop) {
         Uri source = crop ? tempUri : outPutUri;
         Context app = contextWrap.getActivity().getApplicationContext();
@@ -469,18 +524,21 @@ public class TakePhotoImpl implements TakePhoto {
             return;
         }
         File file = new File(path);
-        if (takePhotoOptions == null || !takePhotoOptions.isCorrectImage()) {
-            if (matchesFormat(file)) deliverCapture(source, crop);
-            else failMissingImage();
-            return;
-        }
+        boolean correct = takePhotoOptions != null && takePhotoOptions.isCorrectImage();
         correctingCapture = crop ? TConstant.RC_PICK_PICTURE_FROM_CAPTURE_CROP : TConstant.RC_PICK_PICTURE_FROM_CAPTURE;
         int generation = ++selectionGeneration;
         Handler main = new Handler(Looper.getMainLooper());
         new Thread(() -> {
             Uri corrected;
             try {
-                corrected = matchesFormat(file) ? ImageRotateUtil.of().correctImage(app, source) : null;
+                corrected = !awaitCapture(file) ? null
+                    : correct ? ImageRotateUtil.of().correctImage(app, source) : source;
+            } catch (InterruptedException | RuntimeException | OutOfMemoryError error) {
+                if (error instanceof InterruptedException) Thread.currentThread().interrupt();
+                main.post(() -> {
+                    if (isCurrent(generation)) failMissingImage();
+                });
+                return;
             } catch (TException error) {
                 main.post(() -> {
                     if (isCurrent(generation)) {
@@ -499,7 +557,13 @@ public class TakePhotoImpl implements TakePhoto {
                 }
                 correctingCapture = 0;
                 if (corrected == null) failMissingImage();
-                else deliverCapture(corrected, crop);
+                else {
+                    if (crop && !source.equals(corrected)) {
+                        String copy = TUriParse.parseOwnUri(app, corrected);
+                        if (copy != null) pickerCropInputs.add(new File(copy));
+                    }
+                    deliverCapture(corrected, crop);
+                }
             });
         }, "TakePhoto-orientation").start();
     }
@@ -525,7 +589,7 @@ public class TakePhotoImpl implements TakePhoto {
             String inputPath = TUriParse.parseOwnUri(activity, imageUri);
             if (imageUri == null || options == null || destination == null || destinationType(destination) == null
                 || (inputPath != null && (destination.getCanonicalFile().equals(new File(inputPath).getCanonicalFile())
-                    || "image/gif".equals(imageType(new File(inputPath)))))) {
+                    || TFileUtils.isAnimated(new File(inputPath), imageType(new File(inputPath)))))) {
                 failCrop();
                 return;
             }
@@ -540,6 +604,13 @@ public class TakePhotoImpl implements TakePhoto {
             } catch (IllegalArgumentException outsideProvider) {
                 stageCropInput(imageUri, outPutUri, options);
                 return;
+            }
+            // Validate provider scope before creating a missing caller subdirectory.
+            File parent = destination.getParentFile();
+            if (parent == null) throw new IOException("Missing crop directory");
+            if (!parent.isDirectory()) {
+                TUriParse.getUriForFile(activity, destination);
+                if (!parent.mkdirs() && !parent.isDirectory()) throw new IOException("Cannot create crop directory");
             }
             // Same directory so rename never requires copying over a live output.
             String suffix = "image/png".equals(destinationType(destination)) ? ".png" : ".jpg";
@@ -673,17 +744,31 @@ public class TakePhotoImpl implements TakePhoto {
             String path = TUriParse.parseOwnUri(contextWrap.getActivity(), this.outPutUri);
             File target = path == null ? null : new File(path);
             // Never grant another app write access to an existing photo.
-            if (target == null || (target.exists() && (!target.isFile() || target.length() != 0))) {
+            if (target == null || destinationType(target) == null) {
+                failMissingImage();
+                return;
+            }
+            if (!target.exists()) {
+                File parent = target.getParentFile();
+                if (parent == null || (!parent.mkdirs() && !parent.isDirectory()) || !target.createNewFile()) {
+                    failMissingImage();
+                    return;
+                }
+                // Only remove empty placeholders created by this request.
+                tempUri = this.outPutUri;
+            }
+            if (!target.isFile() || !target.canWrite() || target.length() != 0) {
                 failMissingImage();
                 return;
             }
             TUtils.captureBySafely(contextWrap,
                 new TIntentWap(IntentUtils.getCaptureIntent(this.outPutUri), launch(TConstant.RC_PICK_PICTURE_FROM_CAPTURE)));
-        } catch (RuntimeException e) {
+            // Once handed off, even an empty file at this caller-owned path may be a replacement.
+            tempUri = null;
+        } catch (IOException | RuntimeException e) {
             failMissingImage();
         } catch (TException e) {
-            takeResult(TResult.of(TImage.of("", fromType)), e.getDetailMessage());
-            e.printStackTrace();
+            takeResult(TResult.of(new ArrayList<TImage>()), e.getDetailMessage());
         }
     }
 
@@ -693,21 +778,19 @@ public class TakePhotoImpl implements TakePhoto {
         this.cropOptions = options;
         this.outPutUri = outPutUri;
         // Never point the camera at the final crop destination.
-        File raw = TFileUtils.createPhotoFile(contextWrap.getActivity());
-        if (raw == null) {
-            failMissingImage();
-            return;
-        }
-        this.tempUri = TUriParse.getUriForFile(contextWrap.getActivity(), raw);
-
         try {
+            File raw = TFileUtils.createPhotoFile(contextWrap.getActivity());
+            if (raw == null) {
+                failMissingImage();
+                return;
+            }
+            this.tempUri = TUriParse.getUriForFile(contextWrap.getActivity(), raw);
             TUtils.captureBySafely(contextWrap,
                 new TIntentWap(IntentUtils.getCaptureIntent(this.tempUri), launch(TConstant.RC_PICK_PICTURE_FROM_CAPTURE_CROP)));
         } catch (RuntimeException unavailable) {
             failMissingImage();
         } catch (TException e) {
-            takeResult(TResult.of(TImage.of("", fromType)), e.getDetailMessage());
-            e.printStackTrace();
+            takeResult(TResult.of(new ArrayList<TImage>()), e.getDetailMessage());
         }
     }
 

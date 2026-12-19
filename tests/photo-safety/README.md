@@ -43,13 +43,15 @@ The suite also checks temporary filename extensions and batch results. For [#507
 
 ## Android verification
 
+For camera retries, cancellation and EXIF orientation, see the [camera test guide](camera.md).
+
 For activity and fragment recreation, stale callbacks, compression cleanup and a two-process checkpoint, see [the lifecycle test guide](lifecycle.md).
 
 For peak process memory, output dimensions and byte limits, run the [large JPEG tests](large-jpeg.md) in separate instrumentation processes.
 
 The suite uses Java ImageIO for JPEG I/O. It substitutes Android collaborators, runs posted callbacks immediately and uses file URIs plus a simulated content provider. It does not exercise Android codecs or sampling, real providers, permissions, the real main thread, process death, UI, external crop applications, EXIF correction or Luban. A green run cannot certify an APK, AAR or target SDK.
 
-To exercise Android APIs, install JDK 17, Android SDK Platform 36 and Build Tools 35.0.0. Use a dedicated emulator. The 5.0.2 matrix covers API 33, 34, 35 and 36. Run the following from the repository root. Use `gradlew.bat` on Windows.
+To exercise Android APIs, install JDK 17, Android SDK Platform 36 and Build Tools 35.0.0. Use a dedicated emulator. The 5.0.3 matrix covers API 33, 34, 35 and 36. Run the following from the repository root. Use `gradlew.bat` on Windows.
 
 ```sh
 ./gradlew :takephoto_library:assembleRelease :simple:assembleDebug
@@ -79,7 +81,7 @@ and [large JPEG tests](large-jpeg.md) for separate checks.
 With JDK 17 and Node.js 20+, compare two AARs in release order.
 
 ```sh
-node tests/photo-safety/check-api.mjs takephoto-5.0.1.aar takephoto-5.0.2.aar
+node tests/photo-safety/check-api.mjs takephoto-5.0.2.aar takephoto-5.0.3.aar
 ```
 
 Review added declarations and investigate any missing public or protected declarations,
@@ -93,6 +95,8 @@ Run `ImageFlowTest` on Android. The JPEG-only JVM fixtures do not establish form
 |---|---|
 | Transparent PNG named `.jpg` | Picker returns `.png`. Built-in and Luban compression preserve alpha even when sampled. An opaque PNG still produces JPEG. |
 | Two-frame GIF named `.jpg` | Both paths return a separate `.gif` with identical bytes if it fits. A size or dimension violation fails. No animation transcoding is attempted. |
+| Transparent still WebP | Both compressors produce PNG and retain partial alpha. |
+| Animated WebP or APNG | When the device can read the bounds and limits permit, both compressors copy all bytes. Cropping fails to avoid flattening frames. |
 | Crop request | Use a `.png` destination to preserve alpha. Explicit `.jpg` and `.jpeg` select JPEG. GIF cropping and unsupported destination extensions fail. |
 | JPEG bytes written to a PNG crop stage | Failure leaves the existing destination intact. |
 | Impossible PNG or GIF byte limit | Failure preserves the input. PNG quality is lossless. Change the pixel limit or byte budget to retry. |

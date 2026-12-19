@@ -19,7 +19,11 @@ export function writeFixtures(out, pkgName, legacy) {
     public boolean isDestroyed(){return false;}
     public boolean isChangingConfigurations(){return false;}
     public android.content.Intent launched; public int launchedCode;
-    public void startActivityForResult(android.content.Intent i,int n){launched=i;launchedCode=n;}
+    public boolean rejectExternalCrop;
+    public void startActivityForResult(android.content.Intent i,int n){
+        if(rejectExternalCrop && i.output!=null && !i.internal)throw new SecurityException();
+        launched=i;launchedCode=n;
+    }
     public android.content.pm.PackageManager getPackageManager(){return new android.content.pm.PackageManager();}}`);
     a('app.ProgressDialog',`public class ProgressDialog {
     public ProgressDialog(Activity a){}
@@ -39,8 +43,11 @@ export function writeFixtures(out, pkgName, legacy) {
     public java.io.File getExternalFilesDir(String s){return cache;}}`);
     a('content.pm.PackageManager',`public class PackageManager {
     public static final int MATCH_ALL=0, MATCH_DEFAULT_ONLY=65536;
-    public java.util.List queryIntentActivities(android.content.Intent i,int flag){return java.util.List.of("test");}}`);
+    public static boolean hidden;
+    public java.util.List queryIntentActivities(android.content.Intent i,int flag){return hidden?java.util.List.of():java.util.List.of("test");}}`);
+    a('content.ActivityNotFoundException','public class ActivityNotFoundException extends RuntimeException {}');
     a('content.Intent',`public class Intent {
+    public boolean internal;
     public android.net.Uri output;
     public java.util.ArrayList items;
     public android.net.Uri getData(){return null;}
@@ -110,6 +117,11 @@ export function writeFixtures(out, pkgName, legacy) {
     public static int LENGTH_SHORT=0;
     public static Toast makeText(android.content.Context c,CharSequence s,int t){return new Toast();}
     public void show(){}}`);
+    // Orientation and reflection are tested on Android with real EXIF files.
+    stub('androidx.exifinterface.media.ExifInterface',`public class ExifInterface {
+        public ExifInterface(String path) throws java.io.IOException {}
+        public boolean isFlipped(){return false;} public int getRotationDegrees(){return 0;}}`);
+    a('graphics.Matrix',`public class Matrix {public void setScale(float x,float y){} public void postRotate(float a){}}`);
     a('graphics.BitmapFactory',`import javax.imageio.ImageIO;
     public class BitmapFactory {
     public static class Options {
@@ -131,6 +143,7 @@ export function writeFixtures(out, pkgName, legacy) {
     }}`);
     a('graphics.Bitmap',`import javax.imageio.*;import java.io.*;
     public class Bitmap {
+     public static Bitmap createBitmap(Bitmap b,int x,int y,int w,int h,Matrix m,boolean filter){return b;}
      public enum Config{ARGB_8888} public enum CompressFormat{JPEG,PNG}
      java.awt.image.BufferedImage im;public Bitmap(java.awt.image.BufferedImage im){this.im=im;}
      public int getWidth(){return im.getWidth();}
@@ -171,6 +184,9 @@ export function writeFixtures(out, pkgName, legacy) {
         }
         return uris.isEmpty() || uris.size()>limit ? null : uris;
     }
+    public static void copySelection(Object a,java.util.ArrayList<android.net.Uri> uris,boolean correct,Listener callback){
+        copySelection(a,uris,callback);
+    }
     public static void copySelection(Object a,java.util.ArrayList<android.net.Uri> uris,Listener callback){
         var files=new java.util.ArrayList<java.io.File>();
         for(android.net.Uri uri:uris)files.add(new java.io.File(uri.getPath()));
@@ -181,8 +197,9 @@ export function writeFixtures(out, pkgName, legacy) {
     public static ImageRotateUtil of(){return new ImageRotateUtil();}
     public android.net.Uri correctImage(Object...args) ${legacy ? '' : 'throws '+pkgName+'.model.TException'}{throw new UnsupportedOperationException();}}`);
     t('uitl.IntentUtils',`import android.content.Intent; public class IntentUtils {
-    public static Intent getBuiltInCropIntent(Object a,android.net.Uri i,android.net.Uri o,Object c){return getCropIntentWithOtherApp(i,o,c);}
+    public static Intent getBuiltInCropIntent(Object a,android.net.Uri i,android.net.Uri o,Object c){Intent intent=getCropIntentWithOtherApp(i,o,c);intent.internal=true;return intent;}
     public static boolean grantCropOutput(Object...args){return true;}
+    public static void revokeCropGrant(Object...args){}
     public static void revokeCropOutput(Object...args){}
     public static Intent getCropIntentWithOtherApp(android.net.Uri input,android.net.Uri output,Object options){
         Intent intent = new Intent(); intent.output = output; return intent;

@@ -13,4 +13,7 @@
     <string name="cancel">已取消，保留上一次的结果。</string>
     <string name="sample">%3$s 示例 · %1$d × %2$d 像素</string>
     <string name="ready">%3$s 已生成 · %1$d × %2$d 像素</string>
+    <string name="camera_unavailable">无法启动相机，请检查相机应用和权限后重试。</string>
+    <string name="camera_cancelled">相机返回取消，未使用照片。可重新拍摄。返回码 %1$d，输出 %2$d 字节。</string>
+    <string name="camera_failed">未能处理照片，请重新拍摄。返回码 %1$d，输出 %2$d 字节。</string>
 </resources>

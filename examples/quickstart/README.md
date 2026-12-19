@@ -1,13 +1,22 @@
-# TakePhoto 5.0.2 Quickstart
+# TakePhoto 5.0.3 Quickstart
+
+本示例默认使用随包提供的本地 Maven 仓库。
+The Quickstart uses the bundled Maven repository by default.
 
 Android 5.0+ · AndroidX · Java · JDK 17 · Android SDK 36 · Build Tools 35.0.0
+
+## 检查拍照 / Test capture
+
+连续拍两张，第三次按取消，再重新拍摄并确认。取消后应保留上次预览。确认后若提示取消或失败，请记录返回码和输出字节数（如有），无需上传照片。
+
+Take two shots, cancel the third and confirm a fourth. The previous preview should survive cancellation. If confirmation fails, note the result code and byte count when shown. Keep personal photos private.
 
 ## 用示例图检查压缩 / Try a generated picture
 
 在 TakePhoto 源码根目录执行以下命令。第一步生成本地 Maven 仓库，第二步编译独立示例。Windows 使用 `gradlew.bat`。
 
 From a source checkout, build the local repository first. The sample consumes
-`com.geekailab:takephoto:5.0.2` as a Maven dependency, without a project link.
+`com.geekailab:takephoto:5.0.3` as a Maven dependency, without a project link.
 
 ```sh
 ./gradlew :takephoto_library:releaseBundle
@@ -36,4 +45,4 @@ For a source checkout, add `-p examples/quickstart` after `./gradlew`.
 ./gradlew -PtakePhotoFromCentral=true --refresh-dependencies assembleDebug assembleRelease
 ```
 
-[MainActivity](src/main/java/org/devio/takephoto/quickstart/MainActivity.java) · [Integration and migration](https://github.com/crazycodeboy/TakePhoto/blob/v5.0.2/docs/android-build.md)
+[MainActivity](src/main/java/org/devio/takephoto/quickstart/MainActivity.java) · [Integration and migration](https://github.com/crazycodeboy/TakePhoto/blob/v5.0.3/docs/android-build.md)

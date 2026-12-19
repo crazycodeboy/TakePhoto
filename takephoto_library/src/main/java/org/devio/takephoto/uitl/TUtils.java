@@ -9,7 +9,6 @@ import android.net.Uri;
 import android.os.Build;
 import android.text.TextUtils;
 import android.util.Log;
-import android.widget.Toast;
 
 import org.devio.takephoto.model.CropOptions;
 import org.devio.takephoto.model.TException;
@@ -84,13 +83,11 @@ public class TUtils {
      * 拍照前检查是否有相机
      **/
     public static void captureBySafely(TContextWrap contextWrap, TIntentWap intentWap) throws TException {
-        List result = contextWrap.getActivity().getPackageManager().queryIntentActivities(intentWap.getIntent(), PackageManager.MATCH_DEFAULT_ONLY);
-        if (result.isEmpty()) {
-            Toast.makeText(contextWrap.getActivity(), contextWrap.getActivity().getResources().getText(R.string.tip_no_camera),
-                Toast.LENGTH_SHORT).show();
-            throw new TException(TExceptionType.TYPE_NO_CAMERA);
-        } else {
+        // Package visibility can hide a camera that Android can still launch.
+        try {
             startActivityForResult(contextWrap, intentWap);
+        } catch (android.content.ActivityNotFoundException missing) {
+            throw new TException(TExceptionType.TYPE_NO_CAMERA);
         }
     }
 
@@ -108,11 +105,16 @@ public class TUtils {
 
     public static void cropWithOtherAppBySafely(TContextWrap contextWrap, Uri imageUri, Uri outPutUri, CropOptions options, int code) {
         Intent nativeCropIntent = IntentUtils.getCropIntentWithOtherApp(imageUri, outPutUri, options);
-        if (!IntentUtils.grantCropOutput(contextWrap.getActivity(), nativeCropIntent, outPutUri)) {
-            cropWithOwnApp(contextWrap, imageUri, outPutUri, options, code);
-        } else {
-            startActivityForResult(contextWrap, new TIntentWap(nativeCropIntent, code));
+        try {
+            if (IntentUtils.grantCropOutput(contextWrap.getActivity(), nativeCropIntent, outPutUri)) {
+                startActivityForResult(contextWrap, new TIntentWap(nativeCropIntent, code));
+                return;
+            }
+        } catch (android.content.ActivityNotFoundException | SecurityException unavailable) {
+            // A vendor cropper can disappear or refuse a URI after resolution.
+            IntentUtils.revokeCropGrant(contextWrap.getActivity(), outPutUri);
         }
+        cropWithOwnApp(contextWrap, imageUri, outPutUri, options, code);
     }
 
     /**

@@ -3,11 +3,8 @@ package org.devio.takephoto.compress;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
-import android.graphics.Matrix;
 import android.os.Handler;
 import android.os.Looper;
-
-import androidx.exifinterface.media.ExifInterface;
 
 import org.devio.takephoto.model.LubanOptions;
 import org.devio.takephoto.model.TImage;
@@ -103,28 +100,21 @@ public class CompressWithLuBan implements CompressImage {
         long sampledHeight = (opts.outHeight - 1L) / opts.inSampleSize + 1;
         if (sampledWidth * sampledHeight > 2 * 1024 * 1024) return null;
         opts.inJustDecodeBounds = false;
-        ExifInterface exif = new ExifInterface(input.getPath());
-        Matrix transform = new Matrix();
-        if (exif.isFlipped()) transform.setScale(-1f, 1f);
-        transform.postRotate(exif.getRotationDegrees());
         Bitmap sampled = BitmapFactory.decodeFile(input.getPath(), opts);
         if (sampled == null) throw new IOException("Cannot sample JPEG");
-        Bitmap upright = null;
         File preview = null;
         boolean complete = false;
         try {
-            upright = Bitmap.createBitmap(sampled, 0, 0, sampled.getWidth(), sampled.getHeight(), transform, true);
-            // PNG avoids another lossy JPEG pass and needs no EXIF orientation.
+            // ImageEncoder already handled oriented JPEGs. PNG avoids another lossy pass.
             preview = File.createTempFile("luban-input-", ".png", directory);
             try (FileOutputStream stream = new FileOutputStream(preview)) {
-                if (!upright.compress(Bitmap.CompressFormat.PNG, 100, stream)) {
+                if (!sampled.compress(Bitmap.CompressFormat.PNG, 100, stream)) {
                     throw new IOException("Cannot stage sampled JPEG");
                 }
             }
             complete = true;
             return preview;
         } finally {
-            if (upright != null && upright != sampled) upright.recycle();
             sampled.recycle();
             if (!complete && preview != null) preview.delete();
         }
