@@ -146,7 +146,8 @@ public class ImageFlowTest {
         assertTrue(file.renameTo(pending));
         try {
             activity.api.onPickFromCapture(Uri.fromFile(file));
-            assertEquals(TConstant.RC_PICK_PICTURE_FROM_CAPTURE, activity.code);
+            assertTrue(activity.code == TConstant.RC_PICK_PICTURE_FROM_CAPTURE || activity.code >= 0x4000);
+            assertEquals(TUriParse.getUriForFile(activity, file), activity.output);
         } finally {
             assertTrue(pending.renameTo(file));
         }
@@ -468,7 +469,7 @@ public class ImageFlowTest {
     }
 
     private void finishBatchStep(int color) throws IOException {
-        assertEquals(TConstant.RC_CROP, host.code);
+        assertTrue(host.code == TConstant.RC_CROP || host.code >= 0x4000);
         writePhoto(host.output, color);
         scenario.onActivity(a -> a.api.onActivityResult(a.code, Activity.RESULT_OK, null));
     }

@@ -32,7 +32,7 @@ public class CompressWithLuBan implements CompressImage {
 
     public CompressWithLuBan(Context context, CompressConfig config, ArrayList<TImage> images, CompressListener listener) {
         LubanOptions options = config.getLubanOptions();
-        this.images = images;
+        this.images = images == null ? null : new ArrayList<>(images);
         this.listener = listener;
         this.context = context.getApplicationContext();
         width = options.getMaxWidth();
@@ -47,6 +47,7 @@ public class CompressWithLuBan implements CompressImage {
             ArrayList<File> files = new ArrayList<>();
             try {
                 if (images == null || images.isEmpty()) throw new IOException("No photos");
+                if (new java.util.HashSet<>(images).size() != images.size()) throw new IOException("Duplicate image object");
                 for (TImage image : images) {
                     if (image == null || image.getOriginalPath() == null) throw new IOException("Missing photo");
                     File input = new File(image.getOriginalPath());

@@ -103,11 +103,15 @@ public class TUtils {
      * @param options
      */
     public static void cropWithOtherAppBySafely(TContextWrap contextWrap, Uri imageUri, Uri outPutUri, CropOptions options) {
+        cropWithOtherAppBySafely(contextWrap, imageUri, outPutUri, options, TConstant.RC_CROP);
+    }
+
+    public static void cropWithOtherAppBySafely(TContextWrap contextWrap, Uri imageUri, Uri outPutUri, CropOptions options, int code) {
         Intent nativeCropIntent = IntentUtils.getCropIntentWithOtherApp(imageUri, outPutUri, options);
         if (!IntentUtils.grantCropOutput(contextWrap.getActivity(), nativeCropIntent, outPutUri)) {
-            cropWithOwnApp(contextWrap, imageUri, outPutUri, options);
+            cropWithOwnApp(contextWrap, imageUri, outPutUri, options, code);
         } else {
-            startActivityForResult(contextWrap, new TIntentWap(nativeCropIntent, TConstant.RC_CROP));
+            startActivityForResult(contextWrap, new TIntentWap(nativeCropIntent, code));
         }
     }
 
@@ -120,8 +124,12 @@ public class TUtils {
      * @param options
      */
     public static void cropWithOwnApp(TContextWrap contextWrap, Uri imageUri, Uri outPutUri, CropOptions options) {
+        cropWithOwnApp(contextWrap, imageUri, outPutUri, options, TConstant.RC_CROP);
+    }
+
+    public static void cropWithOwnApp(TContextWrap contextWrap, Uri imageUri, Uri outPutUri, CropOptions options, int code) {
         Intent intent = IntentUtils.getBuiltInCropIntent(contextWrap.getActivity(), imageUri, outPutUri, options);
-        startActivityForResult(contextWrap, new TIntentWap(intent, TConstant.RC_CROP));
+        startActivityForResult(contextWrap, new TIntentWap(intent, code));
     }
 
     /**

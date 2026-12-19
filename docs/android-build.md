@@ -87,6 +87,18 @@ private void capturePhoto() {
 
 用 [ImageFlowTest](../takephoto_library/src/androidTest/java/org/devio/takephoto/ImageFlowTest.java) 的 `batchCannotOverwriteTheNextInputThroughAProviderAlias` 可复现。测试用程序生成红、蓝两张 JPEG，把蓝图的 TakePhoto 内容 URI 设为红图的输出，用 SHA-256 核对原图。请勿用个人照片测试覆盖行为。
 
+## 重建页面和连续选图（5.0.2 开发中）
+
+以下行为只适用于当前源码，不包含在上面的 5.0.1 下载包中。
+
+- 继承 `TakePhotoActivity` 或 `TakePhotoFragment` 时保留父类生命周期调用。自行集成时，把同一页面的 `onCreate`、`onSaveInstanceState`、`onActivityResult` 原样转发给同一个 TakePhoto 实例。每次重建页面创建新实例，传入保存的状态。
+- 不要只转发固定的请求码。第一次启动各操作沿用原码，后续启动和批量裁剪下一张会使用 `0x4000` 至 `0x7fff` 范围内的码。宿主自行发起其他请求时应避开这个范围。库只消费当前等待的结果一次。
+- 每次操作前单独配置压缩和方向校正。等待成功、失败或取消后再发起下一次操作。若提前启动新请求，旧的异步处理结果会被丢弃，已启动的批量裁剪会先报告一次失败。已完成的裁剪保留在原目标上。
+- 页面重建后，裁剪会检查已完成的文件及当前目标，后台复制、校正和压缩可以从保存的输入重新执行。临时授权过期、缓存被清除或输入丢失都可能导致失败。请在成功回调后再持久化应用需要的结果。
+- 多图压缩只有在整批成功后才返回新路径。失败会清理本次生成的压缩文件。直接多选后压缩失败时也会清理内部选图副本，失败结果的图片列表为空。不要从失败回调读取临时路径。
+
+可在专用模拟器上复现[重建、跨进程恢复和缓存清理](../tests/photo-safety/lifecycle.md)。
+
 ## 从源码构建
 
 维护者可另行[生成 Maven Central 签名包](maven-central.md)。普通构建无需签名密钥。

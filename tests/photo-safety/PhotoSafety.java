@@ -103,7 +103,7 @@ public class PhotoSafety {
 
         Event camera(Path input, int resultCode) throws InterruptedException, IOException {
             startCamera(input);
-            api.onActivityResult(RC_PICK_PICTURE_FROM_CAPTURE, resultCode, null);
+            api.onActivityResult(activity.launchedCode, resultCode, null);
             return await();
         }
 
@@ -206,8 +206,12 @@ public class PhotoSafety {
                 var missing = new Host();
                 missing.compress(false, LIMIT);
                 if (code == RC_PICK_MULTIPLE) missing.api.onPickMultiple(4);
-                missing.api.onActivityResult(code == RC_PICK_MULTIPLE ? missing.activity.launchedCode : code,
-                    Activity.RESULT_OK, null);
+                if (code == RC_PICK_PICTURE_FROM_GALLERY_ORIGINAL) missing.api.onPickFromGallery();
+                if (code == RC_PICK_PICTURE_FROM_DOCUMENTS_ORIGINAL) missing.api.onPickFromDocuments();
+                if (code == RC_PICK_PICTURE_FROM_CAPTURE) {
+                    missing.api.onPickFromCapture(Uri.fromFile(root.resolve("empty-camera.jpg").toFile()));
+                }
+                missing.api.onActivityResult(missing.activity.launchedCode, Activity.RESULT_OK, null);
                 handled &= missing.await().failed();
             }
         } catch (NullPointerException | IndexOutOfBoundsException oldBehavior) {
@@ -259,7 +263,7 @@ public class PhotoSafety {
 
         host.api.onCrop(input, Uri.fromFile(fresh.toFile()), options);
         jpeg(host.activity.launched.output.getPath(), 18);
-        host.api.onActivityResult(RC_CROP, Activity.RESULT_OK, null);
+        host.api.onActivityResult(host.activity.launchedCode, Activity.RESULT_OK, null);
         Event good = host.await();
         check("Valid crop is still delivered", good.ok() && good.image().isCropped()
             && Files.isSameFile(fresh, Path.of(good.image().getOriginalPath())));

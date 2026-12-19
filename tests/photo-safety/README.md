@@ -43,6 +43,8 @@ The suite also checks temporary filename extensions and batch results. For [#507
 
 ## Android verification
 
+For activity and fragment recreation, stale callbacks, compression cleanup and a two-process checkpoint, see [the lifecycle test guide](lifecycle.md).
+
 For peak process memory, output dimensions and byte limits, run the [large JPEG tests](large-jpeg.md) in separate instrumentation processes.
 
 The suite uses Java ImageIO for JPEG I/O. It substitutes Android collaborators, runs posted callbacks immediately and uses file URIs plus a simulated content provider. It does not exercise Android codecs or sampling, real providers, permissions, the real main thread, process death, UI, external crop applications, EXIF correction or Luban. A green run cannot certify an APK, AAR or target SDK.

@@ -3,5 +3,8 @@
         <activity
             android:name="org.devio.takephoto.ImageFlowTest$Host"
             android:exported="false" />
+        <activity
+            android:name="org.devio.takephoto.RequestLifecycleTest$FragmentHost"
+            android:exported="false" />
     </application>
 </manifest>

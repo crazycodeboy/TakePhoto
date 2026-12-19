@@ -17,6 +17,7 @@ export function writeFixtures(out, pkgName, legacy) {
     public static final int RESULT_OK=-1,RESULT_CANCELED=0;
     public boolean isFinishing(){return false;}
     public boolean isDestroyed(){return false;}
+    public boolean isChangingConfigurations(){return false;}
     public android.content.Intent launched; public int launchedCode;
     public void startActivityForResult(android.content.Intent i,int n){launched=i;launchedCode=n;}
     public android.content.pm.PackageManager getPackageManager(){return new android.content.pm.PackageManager();}}`);
@@ -77,6 +78,10 @@ export function writeFixtures(out, pkgName, legacy) {
     public static String DIRECTORY_PICTURES="pics";
     public static java.io.File getExternalStorageDirectory(){throw new UnsupportedOperationException();}}`);
     a('os.Bundle',`public class Bundle extends java.util.HashMap<String,Object>{
+    public Bundle getBundle(String s){return (Bundle)get(s);}
+    public void putBundle(String s,Bundle b){put(s,b);}
+    public <T>java.util.ArrayList<T> getParcelableArrayList(String s){return (java.util.ArrayList<T>)get(s);}
+    public void putParcelableArrayList(String s,java.util.ArrayList<?> items){put(s,items);}
     public <T>T getParcelable(String s){return (T)get(s);}
     public Object getSerializable(String s){return get(s);}
     public boolean getBoolean(String s){return Boolean.TRUE.equals(get(s));}
@@ -159,11 +164,16 @@ export function writeFixtures(out, pkgName, legacy) {
     public interface Listener { void ready(java.util.ArrayList<java.io.File> files); }
     public static android.content.Intent create(Object... args){return new android.content.Intent();}
     public static void copyForCrop(Object a,android.net.Uri source,Listener callback){throw new UnsupportedOperationException();}
-    public static void read(Object a,android.content.Intent result,int limit, Listener callback){
-        var files=new java.util.ArrayList<java.io.File>();
+    public static java.util.ArrayList<android.net.Uri> selection(android.content.Intent result,int limit){
+        var uris=new java.util.ArrayList<android.net.Uri>();
         if(result.items!=null)for(Object item:result.items){
-            files.add(new java.io.File(((com.darsh.multipleimageselect.models.Image)item).path));
+            uris.add(android.net.Uri.fromFile(new java.io.File(((com.darsh.multipleimageselect.models.Image)item).path)));
         }
+        return uris.isEmpty() || uris.size()>limit ? null : uris;
+    }
+    public static void copySelection(Object a,java.util.ArrayList<android.net.Uri> uris,Listener callback){
+        var files=new java.util.ArrayList<java.io.File>();
+        for(android.net.Uri uri:uris)files.add(new java.io.File(uri.getPath()));
         callback.ready(files);
     }
     }`);

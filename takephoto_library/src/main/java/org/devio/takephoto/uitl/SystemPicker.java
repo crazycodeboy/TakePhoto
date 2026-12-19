@@ -46,12 +46,22 @@ public final class SystemPicker {
     }
 
     public static void read(Context context, Intent data, int limit, Listener listener) {
-        List<Uri> items = new PickMultipleVisualMedia().parseResult(Activity.RESULT_OK, data);
-        // ACTION_OPEN_DOCUMENT can ignore the requested maximum.
-        if (items.isEmpty() || items.size() > limit) {
+        ArrayList<Uri> items = selection(data, limit);
+        if (items == null) {
             listener.ready(null);
             return;
         }
+        copy(context, items, false, listener);
+    }
+
+    /** Keep only URIs for a retry after recreation. Never save an external Intent's extras. */
+    public static ArrayList<Uri> selection(Intent data, int limit) {
+        List<Uri> items = new PickMultipleVisualMedia().parseResult(Activity.RESULT_OK, data);
+        // ACTION_OPEN_DOCUMENT can ignore the requested maximum.
+        return items.isEmpty() || items.size() > limit ? null : new ArrayList<>(items);
+    }
+
+    public static void copySelection(Context context, ArrayList<Uri> items, Listener listener) {
         copy(context, items, false, listener);
     }
 
