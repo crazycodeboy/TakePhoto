@@ -1,0 +1,70 @@
+// Opt in with -PtakePhotoCentral=true. No remote repository is configured.
+apply plugin: 'signing'
+
+if (project.version.toString() == '5.0.0' || !(project.version.toString() ==~ /[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.]+)?/)) {
+    throw new GradleException('Specify a new release version with -PtakePhotoVersion')
+}
+
+// This module is Java-only. Use the release compiler classpath and JDK Javadoc.
+def docs = tasks.register('centralJavadoc', Javadoc) {
+    def compiler = tasks.named('compileReleaseJavaWithJavac', JavaCompile)
+    dependsOn compiler
+    source android.sourceSets.main.java.srcDirs
+    classpath = files(android.bootClasspath, compiler.map { it.classpath }, compiler.flatMap { it.destinationDirectory })
+    destinationDir = layout.buildDirectory.dir('docs/central').get().asFile
+    options.encoding = 'UTF-8'
+    options.charSet = 'UTF-8'
+    options.addBooleanOption('Xdoclint:none', true)
+}
+
+def docsJar = tasks.register('centralJavadocJar', Jar) {
+    archiveClassifier.set('javadoc')
+    from docs
+}
+publishing.publications.release.artifact(docsJar)
+
+def signingKey = providers.environmentVariable('TAKEPHOTO_SIGNING_KEY')
+def signingPassword = providers.environmentVariable('TAKEPHOTO_SIGNING_PASSWORD')
+signing {
+    required = true
+    if (project.hasProperty('signing.gnupg.keyName')) {
+        useGpgCmd()
+    } else if (signingKey.isPresent()) {
+        useInMemoryPgpKeys(signingKey.get(), signingPassword.orNull)
+    }
+    sign publishing.publications.release
+}
+
+def gav = "io/github/crazycodeboy/takephoto/${project.version}"
+def stage = layout.buildDirectory.dir('central-staging')
+tasks.withType(Sign).configureEach {
+    // Switching keys must always produce fresh signatures.
+    outputs.upToDateWhen { false }
+}
+def base = "takephoto-${project.version}"
+def artifacts = ['.aar', '.pom', '.module', '-sources.jar', '-javadoc.jar']
+def entries = artifacts.collectMany { suffix ->
+    ['', '.asc', '.md5', '.sha1', '.sha256', '.sha512'].collect { base + suffix + it }
+}
+
+tasks.register('centralBundle', Zip) {
+    group = 'publishing'
+    description = 'Build a signed Central Portal ZIP locally without uploading it.'
+    dependsOn 'publishReleasePublicationToCentralStagingRepository'
+    archiveFileName = "takephoto-${project.version}-central.zip"
+    destinationDirectory = layout.buildDirectory.dir('distributions')
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+    def folder = stage.map { it.dir(gav) }
+    into(gav) {
+        from(folder)
+        include entries
+    }
+    doFirst {
+        entries.each { entry ->
+            if (!folder.get().file(entry).asFile.length()) {
+                throw new GradleException("Missing Central artifact: ${entry}")
+            }
+        }
+    }
+}
