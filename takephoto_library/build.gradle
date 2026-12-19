@@ -1,7 +1,7 @@
 apply plugin: 'com.android.library'
 apply plugin: 'maven-publish'
 
-group = 'io.github.crazycodeboy'
+group = 'com.geekailab'
 version = providers.gradleProperty('takePhotoVersion').get()
 
 def centralBuild = providers.gradleProperty('takePhotoCentral').orNull == 'true'
@@ -89,7 +89,7 @@ tasks.register('releaseBundle', Zip) {
     reproducibleFileOrder = true
     into('takephoto-repo') {
         from(layout.buildDirectory.dir('repo')) {
-            include "io/github/crazycodeboy/takephoto/${project.version}/**"
+            include "${project.group.toString().replace('.', '/')}/takephoto/${project.version}/**"
         }
         from(rootProject.file('LICENSE'))
     }

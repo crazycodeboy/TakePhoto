@@ -6,10 +6,15 @@
 
 AndroidX photo picker, camera, crop and compression. Try the [standalone example](https://github.com/crazycodeboy/TakePhoto/releases/download/v5.0.0/takephoto-5.0.0-quickstart.zip) with a generated picture. [Install in your app](docs/android-build.md#add-to-an-android-app) · [Photo safety tests](tests/photo-safety/README.md)
 
-**5.0.0 · Android 5.0+（API 21）· AndroidX**
+**5.0.1 待发布 · [5.0.0 稳定版](https://github.com/crazycodeboy/TakePhoto/releases/tag/v5.0.0) · Android 5.0+（API 21）· AndroidX**
+
+5.0.1 会在批量裁剪前检查所有输出路径，防止第一张照片的裁剪结果覆盖下一张原图。[中英文发布说明](docs/releases/5.0.1.md) · [运行 5.0.1 源码示例](examples/quickstart/README.md)
+
+**5.0.1 is pending publication.** [Build from source](examples/quickstart/README.md) to try the batch crop fix. The downloads below are for 5.0.0.
+
 由系统相册或文件选择器授权选中的照片，库无需整库读写权限。内置压缩写入独立文件，开启质量压缩后，无法达到字节上限会报告失败。
 
-### 不用个人照片，先试一次
+### 不用个人照片，先试一次（5.0.0）
 
 1. 下载[可直接打开的 Android 工程](https://github.com/crazycodeboy/TakePhoto/releases/download/v5.0.0/takephoto-5.0.0-quickstart.zip)，解压后用 Android Studio 打开 `TakePhotoQuickstart`。
 2. 使用 JDK 17 和 Android SDK 36 运行。首次构建需联网。示例会在设备上绘制一张插画，将它转成不超过 64 KiB 的 JPEG。
@@ -23,7 +28,15 @@ AndroidX photo picker, camera, crop and compression. Try the [standalone example
 
 ### 接入现有项目
 
-把 Maven ZIP 解压到项目根目录，保留 `takephoto-repo` 文件夹。按[仓库配置](docs/android-build.md#add-to-an-android-app)添加本地 Maven 仓库，再在应用模块添加下方依赖。**此坐标由下载包提供，尚未发布到 Maven Central。**
+**5.0.1 公开发布后**，在已配置 `google()` 和 `mavenCentral()` 的项目中添加以下依赖。当前仅通过 Central 验证，尚不能从公开仓库下载。升级时替换旧依赖，Java 导入路径不变。
+
+```kotlin
+implementation("com.geekailab:takephoto:5.0.1")
+```
+
+**现在接入 5.0.0**
+
+把 [5.0.0 Maven ZIP](https://github.com/crazycodeboy/TakePhoto/releases/download/v5.0.0/takephoto-5.0.0-maven.zip) 解压到项目根目录，保留 `takephoto-repo` 文件夹。按[仓库配置](docs/android-build.md#add-to-an-android-app)添加本地 Maven 仓库，再在应用模块添加下方依赖。**此坐标由下载包提供，尚未发布到 Maven Central。**
 
 ```kotlin
 implementation("io.github.crazycodeboy:takephoto:5.0.0")
@@ -51,7 +64,7 @@ implementation("io.github.crazycodeboy:takephoto:5.0.0")
 node tests/photo-safety/run.mjs --compare
 ```
 
-| 检查场景 | v4.0.3 和 v4.1.0 源码 | 5.0.0 源码 |
+| 检查场景 | v4.0.3 和 v4.1.0 源码 | 当前源码 |
 | --- | --- | --- |
 | 取消拍照后多选，关闭保留原图 | 可写相册输入被删除 | 原文件逐字节不变 |
 | 缓存目录被普通文件占用 | 可能覆盖输入并报告成功 | 报告失败，保留输入 |

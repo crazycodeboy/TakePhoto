@@ -8,7 +8,7 @@ android {
         applicationId 'org.devio.simple'
         minSdk 21
         targetSdk 35
-        versionCode 50
+        versionCode 51
         versionName providers.gradleProperty('takePhotoVersion').get()
     }
     compileOptions {
