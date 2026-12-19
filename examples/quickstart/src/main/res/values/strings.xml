@@ -13,4 +13,7 @@
     <string name="cancel">Cancelled. Your last result is still here.</string>
     <string name="sample">%3$s sample · %1$d × %2$d px</string>
     <string name="ready">%3$s ready · %1$d × %2$d px</string>
+    <string name="camera_unavailable">Camera unavailable. Check the camera app and permissions, then retry.</string>
+    <string name="camera_cancelled">Camera cancelled. Photo unused. Try taking another. Result %1$d · Output (bytes) %2$d.</string>
+    <string name="camera_failed">Could not process the photo. Retry capture. Result %1$d · Output (bytes) %2$d.</string>
 </resources>

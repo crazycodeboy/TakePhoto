@@ -59,6 +59,8 @@ public class ImageFlowTest {
         TResult failure;
         boolean callbackOnMain;
         boolean launchCropper;
+        Intent launched;
+        RuntimeException launchFailure;
 
         @Override public void onCreate(android.os.Bundle state) {
             super.onCreate(state);
@@ -72,6 +74,8 @@ public class ImageFlowTest {
         }
 
         @Override public void startActivityForResult(Intent intent, int requestCode) {
+            if (launchFailure != null) throw launchFailure;
+            launched = intent;
             output = intent.getParcelableExtra(MediaStore.EXTRA_OUTPUT);
             code = requestCode;
             if (launchCropper) super.startActivityForResult(intent, requestCode);
@@ -159,6 +163,130 @@ public class ImageFlowTest {
         expect("fail");
         assertNull(host.output);
         assertArrayEquals(before, digest(source));
+    }
+
+    @Test public void cameraGetsWritableDestinationEvenWhenParentIsMissing() throws Exception {
+        File file = new File(new File(source.getParentFile(), source.getName() + "-dir"), "photo.jpg");
+        try {
+            scenario.onActivity(a -> a.api.onPickFromCapture(Uri.fromFile(file)));
+            assertTrue(file.isFile());
+            assertEquals(0, file.length());
+            assertEquals("content", host.output.getScheme());
+            assertEquals(host.output, host.launched.getClipData().getItemAt(0).getUri());
+            int grants = Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
+            assertEquals(grants, host.launched.getFlags() & grants);
+            writePhoto(host.output, Color.BLUE);
+            scenario.onActivity(a -> a.api.onActivityResult(a.code, Activity.RESULT_OK, null));
+            expect("ok");
+            assertEquals(file.getCanonicalPath(), new File(host.result.getImage().getOriginalPath()).getCanonicalPath());
+        } finally {
+            file.delete();
+            file.getParentFile().delete();
+        }
+    }
+
+    @Test public void delayedCameraWriteSurvivesEmptyIntentAndDuplicateResult() throws Exception {
+        assertTrue(target.delete());
+        scenario.onActivity(a -> {
+            a.api.onPickFromCapture(Uri.fromFile(target));
+            a.api.onActivityResult(a.code, Activity.RESULT_OK, new Intent());
+            a.api.onActivityResult(a.code, Activity.RESULT_CANCELED, null);
+        });
+        Thread.sleep(95);
+        writePhoto(host.output, Color.BLUE);
+        expect("ok");
+        assertTrue(host.callbackOnMain);
+        assertEquals(target.getCanonicalFile(), new File(host.result.getImage().getOriginalPath()).getCanonicalFile());
+    }
+
+    @Test public void cancelledCameraNeverReturnsPhotoEvenWithValidBytes() throws Exception {
+        byte[] before = digest(source);
+        scenario.onActivity(a -> {
+            startCamera(a, source);
+            a.api.onActivityResult(a.code, Activity.RESULT_CANCELED, new Intent().setData(Uri.fromFile(target)));
+            a.api.onActivityResult(a.code, Activity.RESULT_OK, null);
+        });
+        expect("cancel");
+        assertNull(host.result);
+        assertArrayEquals(before, digest(source));
+    }
+
+    @Test public void delayedCaptureCanCropAndCancelWithoutChangingDestination() throws Exception {
+        byte[] before = digest(target);
+        scenario.onActivity(a -> {
+            a.api.setTakePhotoOptions(new TakePhotoOptions.Builder().setCorrectImage(true).create());
+            a.api.onPickFromCaptureWithCrop(Uri.fromFile(target), new CropOptions.Builder().setWithOwnCrop(true).create());
+            a.api.onActivityResult(a.code, Activity.RESULT_OK, null);
+        });
+        Uri capture = host.output;
+        File raw = new File(TUriParse.parseOwnUri(host, capture));
+        try {
+            Thread.sleep(100);
+            writePhoto(capture, Color.GREEN);
+            for (int i = 0; i < 100 && capture.equals(host.output); i++) {
+                Thread.sleep(30);
+                scenario.onActivity(a -> host = a);
+            }
+            assertNotNull(host.output);
+            assertNotEquals(capture, host.output);
+            scenario.onActivity(a -> a.api.onActivityResult(a.code, Activity.RESULT_CANCELED, null));
+            expect("cancel");
+            assertArrayEquals(before, digest(target));
+        } finally {
+            raw.delete();
+        }
+    }
+
+    @Test public void replacingDelayedCaptureSuppressesItsLateFailure() throws Exception {
+        assertTrue(target.delete());
+        scenario.onActivity(a -> {
+            a.api.onPickFromCapture(Uri.fromFile(target));
+            a.api.onActivityResult(a.code, Activity.RESULT_OK, null);
+            startCamera(a, source);
+            a.api.onActivityResult(a.code, Activity.RESULT_OK, null);
+        });
+        expect("ok");
+        assertEquals(source.getCanonicalFile(), new File(host.result.getImage().getOriginalPath()).getCanonicalFile());
+        assertNull(host.callbacks.poll(800, TimeUnit.MILLISECONDS));
+    }
+
+    @Test public void unrelatedReturnedUriCannotReplaceEmptyCameraOutput() throws Exception {
+        assertTrue(target.delete());
+        byte[] before = digest(source);
+        scenario.onActivity(a -> {
+            a.api.onPickFromCapture(Uri.fromFile(target));
+            a.api.onActivityResult(a.code, Activity.RESULT_OK, new Intent().setData(TUriParse.getUriForFile(a, source)));
+        });
+        expect("fail");
+        assertTrue(host.failure.getImages().isEmpty());
+        assertArrayEquals(before, digest(source));
+    }
+
+    @Test public void cameraErrorCodeIsNotUserCancellation() throws Exception {
+        scenario.onActivity(a -> {
+            startCamera(a, source);
+            a.api.onActivityResult(a.code, Activity.RESULT_FIRST_USER, null);
+        });
+        expect("fail");
+    }
+
+    @Test public void unavailableCameraFailsOnceAndCanRetry() throws Exception {
+        for (RuntimeException error : new RuntimeException[] {
+            new android.content.ActivityNotFoundException(), new SecurityException() }) {
+            assertTrue(target.delete() || !target.exists());
+            scenario.onActivity(a -> {
+                a.launchFailure = error;
+                a.api.onPickFromCapture(Uri.fromFile(target));
+            });
+            expect("fail");
+            assertFalse(target.exists());
+        }
+        scenario.onActivity(a -> {
+            a.launchFailure = null;
+            startCamera(a, source);
+            a.api.onActivityResult(a.code, Activity.RESULT_OK, null);
+        });
+        expect("ok");
     }
 
     private Uri startCrop(boolean compress) {
@@ -772,6 +900,72 @@ public class ImageFlowTest {
     }
 
     @Test public void cameraCorrectionHandlesAllEightExifOrientations() throws Exception {
+        checkOrientations(false, null);
+    }
+
+    @Test public void galleryCorrectionHandlesAllEightExifOrientations() throws Exception {
+        checkOrientations(true, null);
+    }
+
+    @Test public void compressionHandlesAllEightExifOrientations() throws Exception {
+        checkOrientations(false, CompressConfig.ofDefaultConfig());
+    }
+
+    @Test public void lubanHandlesAllEightExifOrientations() throws Exception {
+        checkOrientations(false, CompressConfig.ofLuban(new LubanOptions.Builder().setMaxSize(8192).create()));
+    }
+
+    @Test public void pickerWithMixedOrientationsPreservesOrderAndAvoidsDoubleRotation() throws Exception {
+        ExifInterface exif = new ExifInterface(source.getPath());
+        exif.setAttribute(ExifInterface.TAG_ORIENTATION, "6");
+        exif.saveAttributes();
+        byte[] red = digest(source), blue = digest(target);
+        ClipData clips = ClipData.newRawUri("red", TUriParse.getUriForFile(host, source));
+        clips.addItem(new ClipData.Item(TUriParse.getUriForFile(host, target)));
+        Intent result = new Intent();
+        result.setClipData(clips);
+        scenario.onActivity(a -> {
+            a.api.setTakePhotoOptions(new TakePhotoOptions.Builder().setCorrectImage(true).create());
+            a.api.onEnableCompress(CompressConfig.ofDefaultConfig(), false);
+            a.api.onPickMultiple(2);
+            a.api.onActivityResult(a.code, Activity.RESULT_OK, result);
+        });
+        expect("ok");
+        assertEquals(2, host.result.getImages().size());
+        for (int i = 0; i < 2; i++) {
+            TImage item = host.result.getImages().get(i);
+            for (String path : Arrays.asList(item.getOriginalPath(), item.getCompressPath())) {
+                Bitmap photo = BitmapFactory.decodeFile(path);
+                assertEquals(i == 0 ? 40 : 80, photo.getWidth());
+                assertEquals(i == 0 ? 80 : 40, photo.getHeight());
+                photo.recycle();
+                new File(path).delete();
+            }
+        }
+        assertArrayEquals(red, digest(source));
+        assertArrayEquals(blue, digest(target));
+    }
+
+    @Test public void lubanLimitsApplyInDisplayedOrientation() throws Exception {
+        ExifInterface exif = new ExifInterface(source.getPath());
+        exif.setAttribute(ExifInterface.TAG_ORIENTATION, "7");
+        exif.saveAttributes();
+        scenario.onActivity(a -> {
+            a.api.onEnableCompress(CompressConfig.ofLuban(new LubanOptions.Builder()
+                .setMaxWidth(20).setMaxHeight(40).setMaxSize(8192).create()), false);
+            startCamera(a, source);
+            a.api.onActivityResult(a.code, Activity.RESULT_OK, null);
+        });
+        expect("ok");
+        File result = new File(host.result.getImage().getCompressPath());
+        Bitmap image = BitmapFactory.decodeFile(result.getPath());
+        assertEquals(20, image.getWidth());
+        assertEquals(40, image.getHeight());
+        image.recycle();
+        result.delete();
+    }
+
+    private void checkOrientations(boolean gallery, CompressConfig compression) throws Exception {
         int[] colors = { Color.RED, Color.GREEN, Color.BLUE, Color.YELLOW };
         // Original corners read left to right, top to bottom. Rows correspond to EXIF 1..8.
         String[] expected = { "0123", "1032", "3210", "2301", "0213", "2031", "3120", "1302" };
@@ -793,13 +987,23 @@ public class ImageFlowTest {
             exif.saveAttributes();
             byte[] before = digest(source);
             scenario.onActivity(a -> {
-                a.api.setTakePhotoOptions(new TakePhotoOptions.Builder().setCorrectImage(true).create());
-                startCamera(a, source);
-                a.api.onActivityResult(a.code, Activity.RESULT_OK, null);
+                if (compression == null) {
+                    a.api.setTakePhotoOptions(new TakePhotoOptions.Builder().setCorrectImage(true).create());
+                } else {
+                    a.api.onEnableCompress(compression, false);
+                }
+                if (gallery) {
+                    a.api.onPickFromGallery();
+                    a.api.onActivityResult(a.code, Activity.RESULT_OK, new Intent().setData(TUriParse.getUriForFile(a, source)));
+                } else {
+                    startCamera(a, source);
+                    a.api.onActivityResult(a.code, Activity.RESULT_OK, null);
+                }
             });
             expect("ok");
             assertArrayEquals(before, digest(source));
-            File output = new File(host.result.getImage().getOriginalPath());
+            TImage result = host.result.getImage();
+            File output = new File(compression == null ? result.getOriginalPath() : result.getCompressPath());
             Bitmap photo = BitmapFactory.decodeFile(output.getPath());
             try {
                 int w = photo.getWidth(), h = photo.getHeight();

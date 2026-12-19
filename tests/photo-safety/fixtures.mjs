@@ -39,7 +39,9 @@ export function writeFixtures(out, pkgName, legacy) {
     public java.io.File getExternalFilesDir(String s){return cache;}}`);
     a('content.pm.PackageManager',`public class PackageManager {
     public static final int MATCH_ALL=0, MATCH_DEFAULT_ONLY=65536;
-    public java.util.List queryIntentActivities(android.content.Intent i,int flag){return java.util.List.of("test");}}`);
+    public static boolean hidden;
+    public java.util.List queryIntentActivities(android.content.Intent i,int flag){return hidden?java.util.List.of():java.util.List.of("test");}}`);
+    a('content.ActivityNotFoundException','public class ActivityNotFoundException extends RuntimeException {}');
     a('content.Intent',`public class Intent {
     public android.net.Uri output;
     public java.util.ArrayList items;
@@ -110,6 +112,11 @@ export function writeFixtures(out, pkgName, legacy) {
     public static int LENGTH_SHORT=0;
     public static Toast makeText(android.content.Context c,CharSequence s,int t){return new Toast();}
     public void show(){}}`);
+    // Orientation and reflection are tested on Android with real EXIF files.
+    stub('androidx.exifinterface.media.ExifInterface',`public class ExifInterface {
+        public ExifInterface(String path) throws java.io.IOException {}
+        public boolean isFlipped(){return false;} public int getRotationDegrees(){return 0;}}`);
+    a('graphics.Matrix',`public class Matrix {public void setScale(float x,float y){} public void postRotate(float a){}}`);
     a('graphics.BitmapFactory',`import javax.imageio.ImageIO;
     public class BitmapFactory {
     public static class Options {
@@ -131,6 +138,7 @@ export function writeFixtures(out, pkgName, legacy) {
     }}`);
     a('graphics.Bitmap',`import javax.imageio.*;import java.io.*;
     public class Bitmap {
+     public static Bitmap createBitmap(Bitmap b,int x,int y,int w,int h,Matrix m,boolean filter){return b;}
      public enum Config{ARGB_8888} public enum CompressFormat{JPEG,PNG}
      java.awt.image.BufferedImage im;public Bitmap(java.awt.image.BufferedImage im){this.im=im;}
      public int getWidth(){return im.getWidth();}
@@ -170,6 +178,9 @@ export function writeFixtures(out, pkgName, legacy) {
             uris.add(android.net.Uri.fromFile(new java.io.File(((com.darsh.multipleimageselect.models.Image)item).path)));
         }
         return uris.isEmpty() || uris.size()>limit ? null : uris;
+    }
+    public static void copySelection(Object a,java.util.ArrayList<android.net.Uri> uris,boolean correct,Listener callback){
+        copySelection(a,uris,callback);
     }
     public static void copySelection(Object a,java.util.ArrayList<android.net.Uri> uris,Listener callback){
         var files=new java.util.ArrayList<java.io.File>();

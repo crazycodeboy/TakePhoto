@@ -1,13 +1,22 @@
-# TakePhoto 5.0.2 Quickstart
+# TakePhoto 5.0.3-dev Quickstart
+
+此开发版依赖随示例在本地构建，尚未发布到 Maven Central。
+This development build uses the bundled local Maven repository.
 
 Android 5.0+ · AndroidX · Java · JDK 17 · Android SDK 36 · Build Tools 35.0.0
+
+## 检查拍照 / Test capture
+
+连续拍两张，第三次按取消，再重新拍摄并确认。取消后应保留上次预览。确认后若提示取消或失败，请记录返回码和输出字节数（如有），无需上传照片。
+
+Take two shots, cancel the third and confirm a fourth. The previous preview should survive cancellation. If confirmation fails, note the result code and byte count when shown. Keep personal photos private.
 
 ## 用示例图检查压缩 / Try a generated picture
 
 在 TakePhoto 源码根目录执行以下命令。第一步生成本地 Maven 仓库，第二步编译独立示例。Windows 使用 `gradlew.bat`。
 
 From a source checkout, build the local repository first. The sample consumes
-`com.geekailab:takephoto:5.0.2` as a Maven dependency, without a project link.
+`com.geekailab:takephoto:5.0.3-dev` as a Maven dependency, without a project link.
 
 ```sh
 ./gradlew :takephoto_library:releaseBundle

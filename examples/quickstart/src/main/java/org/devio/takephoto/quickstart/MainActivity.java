@@ -1,5 +1,6 @@
 package org.devio.takephoto.quickstart;
 
+import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.net.Uri;
@@ -23,6 +24,7 @@ public final class MainActivity extends TakePhotoActivity {
             .setMaxSize(64 * 1024).setMaxPixel(1440).create();
     private TextView status;
     private File capture;
+    private Integer cameraResult;
     private String lastOutput;
     private long lastInputBytes;
     private boolean illustration;
@@ -40,6 +42,7 @@ public final class MainActivity extends TakePhotoActivity {
         if (state != null) {
             String target = state.getString("capture");
             if (target != null) capture = new File(target);
+            if (state.containsKey("cameraResult")) cameraResult = state.getInt("cameraResult");
             waitingForResult = state.getBoolean("waiting");
             String output = state.getString("output");
             if (output != null && new File(output).isFile()) {
@@ -54,13 +57,21 @@ public final class MainActivity extends TakePhotoActivity {
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
         if (capture != null) state.putString("capture", capture.getPath());
+        if (capture != null && cameraResult != null) state.putInt("cameraResult", cameraResult);
         state.putBoolean("waiting", waitingForResult);
         state.putString("output", lastOutput);
         state.putLong("bytes", lastInputBytes);
         state.putBoolean("sample", illustration);
     }
 
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        // This sample has only one outstanding external request. Keep diagnostics local.
+        if (waitingForResult && capture != null) cameraResult = resultCode;
+        super.onActivityResult(requestCode, resultCode, data);
+    }
+
     private void choose(boolean camera) {
+        cameraResult = null;
         busy(true);
         waitingForResult = true;
         getTakePhoto().onEnableCompress(config, false);
@@ -97,12 +108,23 @@ public final class MainActivity extends TakePhotoActivity {
     }
 
     private void finishWith(int message) {
-        if (capture != null && capture.length() == 0) capture.delete();
+        String detail = null;
+        if (capture != null) {
+            long bytes = capture.length();
+            if (cameraResult == null) {
+                detail = getString(R.string.camera_unavailable);
+            } else if (message != R.string.cancel || bytes > 0) {
+                detail = getString(message == R.string.cancel ? R.string.camera_cancelled : R.string.camera_failed,
+                    cameraResult, bytes);
+            }
+            // This path belongs exclusively to the sample. Never preview a cancelled shot.
+            if (bytes == 0 || message == R.string.cancel) capture.delete();
+        }
         capture = null;
         waitingForResult = false;
         if (isDestroyed()) return;
         busy(false);
-        status.setText(message);
+        status.setText(detail == null ? getString(message) : detail);
     }
 
     private void runExample(boolean transparent) {

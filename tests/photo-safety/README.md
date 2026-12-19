@@ -43,6 +43,8 @@ The suite also checks temporary filename extensions and batch results. For [#507
 
 ## Android verification
 
+For camera retries, cancellation and EXIF orientation, see the [camera test guide](camera.md).
+
 For activity and fragment recreation, stale callbacks, compression cleanup and a two-process checkpoint, see [the lifecycle test guide](lifecycle.md).
 
 For peak process memory, output dimensions and byte limits, run the [large JPEG tests](large-jpeg.md) in separate instrumentation processes.

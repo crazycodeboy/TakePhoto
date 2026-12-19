@@ -5,5 +5,5 @@
         <item name="android:navigationBarColor">#164E42</item>
     </style>
     <string name="app_name" translatable="false">TakePhoto</string>
-    <string name="version" translatable="false">5.0.2</string>
+    <string name="version" translatable="false">5.0.3-dev</string>
 </resources>

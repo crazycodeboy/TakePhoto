@@ -51,7 +51,7 @@ public final class SystemPicker {
             listener.ready(null);
             return;
         }
-        copy(context, items, false, listener);
+        copySelection(context, items, listener);
     }
 
     /** Keep only URIs for a retry after recreation. Never save an external Intent's extras. */
@@ -62,15 +62,20 @@ public final class SystemPicker {
     }
 
     public static void copySelection(Context context, ArrayList<Uri> items, Listener listener) {
-        copy(context, items, false, listener);
+        copySelection(context, items, false, listener);
+    }
+
+    public static void copySelection(Context context, ArrayList<Uri> items, boolean correct, Listener listener) {
+        copy(context, items, false, correct, listener);
     }
 
     /** Only explicit crop callers can supply local files. Never open file: results from a picker. */
     public static void copyForCrop(Context context, Uri source, Listener listener) {
-        copy(context, java.util.Collections.singletonList(source), true, listener);
+        copy(context, java.util.Collections.singletonList(source), true, false, listener);
     }
 
-    private static void copy(Context context, List<Uri> items, boolean allowFile, Listener listener) {
+    private static void copy(Context context, List<Uri> items, boolean allowFile, boolean correct, Listener listener) {
+        Context app = context.getApplicationContext();
         ContentResolver resolver = context.getContentResolver();
         File cache = context.getCacheDir();
         Handler main = new Handler(Looper.getMainLooper());
@@ -104,8 +109,19 @@ public final class SystemPicker {
                     File named = new File(copy.getParentFile(), copy.getName().replace(".tmp", "." + suffix));
                     if (named.exists() || !copy.renameTo(named)) throw new IOException("Cannot name copy");
                     copies.set(copies.size() - 1, named);
+                    if (correct && ("jpg".equals(suffix) || "png".equals(suffix))) {
+                        // Work on our stream copy only. The provider's original is never writable here.
+                        Uri local = Uri.fromFile(named);
+                        Uri upright = ImageRotateUtil.of().correctImage(app, local);
+                        if (!local.equals(upright)) {
+                            String path = TUriParse.parseOwnUri(app, upright);
+                            if (path == null) throw new IOException("Missing corrected copy");
+                            copies.set(copies.size() - 1, new File(path));
+                            named.delete();
+                        }
+                    }
                 }
-            } catch (IOException | RuntimeException error) {
+            } catch (IOException | org.devio.takephoto.model.TException | RuntimeException | OutOfMemoryError error) {
                 for (File copy : copies) copy.delete();
                 main.post(() -> listener.ready(null));
                 return;

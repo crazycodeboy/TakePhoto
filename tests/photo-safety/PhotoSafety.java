@@ -118,6 +118,17 @@ public class PhotoSafety {
         }
     }
 
+    private void cameraVisibility() throws Exception {
+        Host host = new Host();
+        android.content.pm.PackageManager.hidden = true;
+        try {
+            host.api.onPickFromCapture(Uri.fromFile(root.resolve("hidden-camera.jpg").toFile()));
+            check("Camera launches when query is filtered", host.activity.launched != null && host.events.isEmpty());
+        } finally {
+            android.content.pm.PackageManager.hidden = false;
+        }
+    }
+
     private void cameraPolicy(boolean keep) throws Exception {
         var host = new Host();
         Path camera = jpeg("camera-" + keep + ".jpg", 1);
@@ -368,6 +379,7 @@ public class PhotoSafety {
 
     public static void main(String[] args) throws Exception {
         var test = new PhotoSafety();
+        test.cameraVisibility();
         test.cameraPolicy(true);
         test.cameraPolicy(false);
         test.galleryAfter("fresh");

@@ -16,7 +16,7 @@ public class TakePhotoOptions implements Serializable {
      */
     private boolean withOwnGallery;
     /**
-     * 是对拍的照片进行旋转角度纠正
+     * 按 EXIF 方向纠正拍照和系统选图的 JPEG、PNG，包含镜像。默认关闭，保留原始文件。
      */
     private boolean correctImage;
 
