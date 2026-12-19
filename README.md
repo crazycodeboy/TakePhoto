@@ -4,43 +4,35 @@
 
 **Android 拍照、系统选图、多选、裁剪和 JPEG 压缩。** 适合要把照片处理成上传文件，或正在迁移旧版 TakePhoto 的应用。
 
-AndroidX photo picker, camera, crop and compression. Try the [standalone example](https://github.com/crazycodeboy/TakePhoto/releases/download/v5.0.0/takephoto-5.0.0-quickstart.zip) with a generated picture. [Install in your app](docs/android-build.md#add-to-an-android-app) · [Photo safety tests](tests/photo-safety/README.md)
+AndroidX photo picker, camera, crop and JPEG compression. [Install from Maven Central](docs/android-build.md#add-to-an-android-app) or [try the standalone sample](https://github.com/crazycodeboy/TakePhoto/releases/download/v5.0.1/takephoto-5.0.1-quickstart.zip) without personal photos.
 
-**5.0.1 待发布 · [5.0.0 稳定版](https://github.com/crazycodeboy/TakePhoto/releases/tag/v5.0.0) · Android 5.0+（API 21）· AndroidX**
+**[5.0.1](docs/releases/5.0.1.md) · Android 5.0+（API 21）· AndroidX**
 
-5.0.1 会在批量裁剪前检查所有输出路径，防止第一张照片的裁剪结果覆盖下一张原图。[中英文发布说明](docs/releases/5.0.1.md) · [运行 5.0.1 源码示例](examples/quickstart/README.md)
+### 从 Maven Central 接入
 
-**5.0.1 is pending publication.** [Build from source](examples/quickstart/README.md) to try the batch crop fix. The downloads below are for 5.0.0.
-
-由系统相册或文件选择器授权选中的照片，库无需整库读写权限。内置压缩写入独立文件，开启质量压缩后，无法达到字节上限会报告失败。
-
-### 不用个人照片，先试一次（5.0.0）
-
-1. 下载[可直接打开的 Android 工程](https://github.com/crazycodeboy/TakePhoto/releases/download/v5.0.0/takephoto-5.0.0-quickstart.zip)，解压后用 Android Studio 打开 `TakePhotoQuickstart`。
-2. 使用 JDK 17 和 Android SDK 36 运行。首次构建需联网。示例会在设备上绘制一张插画，将它转成不超过 64 KiB 的 JPEG。
-3. 查看实际大小与尺寸，再试选图、拍照和取消。右图是一次 Android 15 模拟器实测，压缩结果随图片与设备变化。
-
-[下载 Maven ZIP](https://github.com/crazycodeboy/TakePhoto/releases/download/v5.0.0/takephoto-5.0.0-maven.zip) · [接入代码](docs/android-build.md) · [4.x 升级清单](docs/migration.md) · [变更与校验文件](https://github.com/crazycodeboy/TakePhoto/releases/tag/v5.0.0) · [Apache 2.0](LICENSE)
-
-<br clear="right">
-
-> 🤖 **用 AI 编程智能体（Claude Code / Codex / Cursor）维护 Android / Gradle / R8 项目？** 欢迎试用我开源的 **[awesome-mobile-agent-skills](https://github.com/crazycodeboy/awesome-mobile-agent-skills)** — 将 AndroidX 迁移、R8 混淆防崩与双商店提审经验沉淀为可一键安装的 Agent Skills 与零依赖检测脚本（`npx skills add crazycodeboy/awesome-mobile-agent-skills`）。
-
-### 接入现有项目
-
-**5.0.1 公开发布后**，在已配置 `google()` 和 `mavenCentral()` 的项目中添加以下依赖。当前仅通过 Central 验证，尚不能从公开仓库下载。升级时替换旧依赖，Java 导入路径不变。
+项目已配置 `google()` 和 `mavenCentral()` 时，在应用模块的 `dependencies` 中添加这一行即可。
 
 ```kotlin
 implementation("com.geekailab:takephoto:5.0.1")
 ```
 
-**现在接入 5.0.0**
+从 5.0.0 升级时，替换旧依赖并移除仅为 TakePhoto ZIP 添加的本地仓库。Java 导入路径不变。[接入与回调](docs/android-build.md) · [4.x 迁移清单](docs/migration.md)
 
-把 [5.0.0 Maven ZIP](https://github.com/crazycodeboy/TakePhoto/releases/download/v5.0.0/takephoto-5.0.0-maven.zip) 解压到项目根目录，保留 `takephoto-repo` 文件夹。按[仓库配置](docs/android-build.md#add-to-an-android-app)添加本地 Maven 仓库，再在应用模块添加下方依赖。**此坐标由下载包提供，尚未发布到 Maven Central。**
+**批量裁剪修复**　如果第一张照片的输出指向第二张原图，5.0.1 会在裁剪开始前报告失败。每个输出都要使用独立的新文件。[查看保护范围和测试](docs/android-build.md#批量裁剪怎样保护原图)
 
-```kotlin
-implementation("io.github.crazycodeboy:takephoto:5.0.0")
-```
+### 不用个人照片，先试一次
+
+1. 下载[可直接打开的 Android 工程](https://github.com/crazycodeboy/TakePhoto/releases/download/v5.0.1/takephoto-5.0.1-quickstart.zip)，解压后用 Android Studio 打开 `TakePhotoQuickstart`。
+2. 使用 JDK 17 和 Android SDK 36 运行。首次构建需联网。示例会在设备上绘制一张插画，将它转成不超过 64 KiB 的 JPEG。
+3. 查看实际大小与尺寸，再试选图、拍照和取消。右图是一次 Android 15 模拟器实测，压缩结果随图片与设备变化。
+
+[下载本地 Maven ZIP](https://github.com/crazycodeboy/TakePhoto/releases/download/v5.0.1/takephoto-5.0.1-maven.zip) · [发布说明与校验文件](https://github.com/crazycodeboy/TakePhoto/releases/tag/v5.0.1) · [相册安全测试](tests/photo-safety/README.md) · [Apache 2.0](LICENSE)
+
+<br clear="right">
+
+> 🤖 **用 AI 编程智能体（Claude Code / Codex / Cursor）维护 Android / Gradle / R8 项目？** 欢迎试用我开源的 **[awesome-mobile-agent-skills](https://github.com/crazycodeboy/awesome-mobile-agent-skills)** — 将 AndroidX 迁移、R8 混淆防崩与双商店提审经验沉淀为可一键安装的 Agent Skills 与零依赖检测脚本（`npx skills add crazycodeboy/awesome-mobile-agent-skills`）。
+
+### 查看调用示例
 
 从 [MainActivity](examples/quickstart/src/main/java/org/devio/takephoto/quickstart/MainActivity.java) 看完整回调。也可以运行 [simple](simple/) 比较裁剪、纠偏、多选和 Luban。4.x 用户请先核对最低系统版本、AndroidX 和输出目录变化，重新编译后再迁移。
 
@@ -79,7 +71,7 @@ node tests/photo-safety/run.mjs --compare
 
 [运行示例和设备测试](docs/android-build.md) · [查看 Android 用例](takephoto_library/src/androidTest/java/org/devio/takephoto/ImageFlowTest.java)
 
-5.0.0 发布时，Android 5.0、15、16 模拟器各通过 18 项设备测试，覆盖相机输出防覆盖、取消、单张裁剪时页面重建、EXIF 旋转副本、选图数量和两种压缩器。Android 15 上另行操作了系统选图、拍照、裁剪保存与取消。尚未覆盖厂商真机、低内存大图、进程被杀和云端 URI 断流。
+5.0.1 在 Android 5.0、15、16 模拟器上各通过 23 项设备测试，包括批量裁剪路径冲突、取消、单张裁剪时页面重建、EXIF 旋转副本、选图数量和两种压缩器。测试宿主模拟了外部 Activity 的返回。尚未覆盖厂商真机、低内存大图、进程被杀和云端 URI 断流。
 
 ## 维护已有应用
 

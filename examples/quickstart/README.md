@@ -23,15 +23,15 @@ The release build uses R8 and is unsigned.
 
 启动应用会在本机绘制插画。对比输入和输出的尺寸、字节数，点“重新运行示例”再次测试。64 KiB 是上限，小图转换成 JPEG 后可能增大。无法满足上限时会显示失败。
 
-## 仅验证线上依赖 / Check Maven Central after publication
+## 仅验证线上依赖 / Check Maven Central
 
-5.0.1 尚未公开发布。发布后，在解压的示例目录执行下面的命令。此选项跳过本地仓库，即使 ZIP 自带 AAR，也不会用它代替线上版本。
+在解压的示例目录执行下面的命令。此选项跳过本地仓库，即使 ZIP 自带 AAR，也不会用它代替线上版本。
 
-Run this **after publication** to disable the local TakePhoto repository.
+Run this to disable the local TakePhoto repository.
 For a source checkout, add `-p examples/quickstart` after `./gradlew`.
 
 ```sh
 ./gradlew -PtakePhotoFromCentral=true --refresh-dependencies assembleDebug assembleRelease
 ```
 
-[MainActivity](src/main/java/org/devio/takephoto/quickstart/MainActivity.java) · [Integration and migration](https://github.com/crazycodeboy/TakePhoto/blob/master/docs/android-build.md)
+[MainActivity](src/main/java/org/devio/takephoto/quickstart/MainActivity.java) · [Integration and migration](https://github.com/crazycodeboy/TakePhoto/blob/v5.0.1/docs/android-build.md)

@@ -1,55 +1,41 @@
 # TakePhoto 5.x 接入与迁移
 
-[首页](../README.md) · [4.x 风险排查](migration.md) · [完整示例](../examples/quickstart/src/main/java/org/devio/takephoto/quickstart/MainActivity.java) · [发布页与校验文件](https://github.com/crazycodeboy/TakePhoto/releases/tag/v5.0.0)
+[首页](../README.md) · [4.x 风险排查](migration.md) · [完整示例](../examples/quickstart/src/main/java/org/devio/takephoto/quickstart/MainActivity.java) · [发布页与校验文件](https://github.com/crazycodeboy/TakePhoto/releases/tag/v5.0.1)
 
-**升级前先确认最低系统要求。** 5.0.0 需要 Android 5.0（API 21）及以上、AndroidX 和重新编译。仍支持 API 14–20 的应用可先保留旧版，按[原图保护清单](migration.md)隔离输入，评估提高最低版本的影响。为旧入口留好回滚开关。
+**升级前先确认最低系统要求。** 5.0.1 需要 Android 5.0（API 21）及以上、AndroidX 和重新编译。仍支持 API 14–20 的应用可先保留旧版，按[原图保护清单](migration.md)隔离输入，评估提高最低版本的影响。为旧入口留好回滚开关。
 
 ## 先跑起来
 
-**5.0.1 待发布**　从[独立示例说明](../examples/quickstart/README.md)运行本地构建，或查看[批量裁剪修复与升级说明](releases/5.0.1.md)。
-
-**5.0.0 已发布**
-
-下载[独立示例 ZIP](https://github.com/crazycodeboy/TakePhoto/releases/download/v5.0.0/takephoto-5.0.0-quickstart.zip)，核对发布页的 `SHA256SUMS.txt` 后解压。用 Android Studio 打开 `TakePhotoQuickstart`，选择 JDK 17、Android SDK Platform 36 和 Build Tools 35.0.0。也可以设置 `JAVA_HOME` 与 `ANDROID_HOME`，连接测试设备后在这个目录执行 `./gradlew installDebug`。Windows 请用 `gradlew.bat`。
+下载[5.0.1 独立示例 ZIP](https://github.com/crazycodeboy/TakePhoto/releases/download/v5.0.1/takephoto-5.0.1-quickstart.zip)，核对发布页的 `SHA256SUMS.txt` 后解压。用 Android Studio 打开 `TakePhotoQuickstart`，选择 JDK 17、Android SDK Platform 36 和 Build Tools 35.0.0。也可以设置 `JAVA_HOME` 与 `ANDROID_HOME`，连接测试设备后在这个目录执行 `./gradlew installDebug`。Windows 请用 `gradlew.bat`。
 
 首次构建需要网络。打开 TakePhoto，应用会在本机生成一张插画。用“重新运行示例”检查 JPEG 是否符合 64 KiB 上限，或用“选择照片”和“拍照”测试回调。输入已经很小时，转换为 JPEG 可能增大文件。实际字节数与像素尺寸以设备为准。
 
 ## Add to an Android app
 
-### 5.0.1 · Pending publication
+### 5.0.1 · Maven Central
 
-For now, use the [source example](../examples/quickstart/README.md). After publication, keep `google()` and `mavenCentral()` in dependency resolution settings and add `implementation("com.geekailab:takephoto:5.0.1")` to the app module. Replace the 5.0.0 dependency and remove its dedicated local repository. Do not keep both coordinates. The Java package is unchanged.
+Use AndroidX and minSdk 21+. Add the repositories to your existing settings and the dependency to your app module. No local ZIP is required. When upgrading from 5.0.0, replace the old dependency and remove its dedicated local repository. Java imports are unchanged.
 
-### 5.0.0 · GitHub ZIP
-
-Use AndroidX and minSdk 21+. Download the [Maven ZIP](https://github.com/crazycodeboy/TakePhoto/releases/download/v5.0.0/takephoto-5.0.0-maven.zip), verify its [SHA-256](https://github.com/crazycodeboy/TakePhoto/releases/download/v5.0.0/SHA256SUMS.txt) and extract `takephoto-repo/` next to `settings.gradle` or `settings.gradle.kts`. Add the repository below to the existing repositories block, then add the dependency to the app module. The coordinate resolves from the extracted repository. TakePhoto 5.0.0 is not on Maven Central. Keep Google Maven and Maven Central for transitive dependencies.
-
-**1.** 将 [Maven ZIP](https://github.com/crazycodeboy/TakePhoto/releases/download/v5.0.0/takephoto-5.0.0-maven.zip) 解压到项目根目录，保留 `takephoto-repo/io/github/…` 目录结构。不要只复制 AAR，那会丢失传递依赖信息。以下片段可用于 Kotlin DSL 和 Groovy。已有 `dependencyResolutionManagement` 时合并仓库配置即可。
+**1.** 在 `settings.gradle.kts` 或 `settings.gradle` 中合并以下仓库配置。
 
 ```kotlin
-// settings.gradle.kts or settings.gradle
 dependencyResolutionManagement {
     repositories {
-        exclusiveContent {
-            forRepository {
-                maven { url = uri("takephoto-repo") }
-            }
-            filter { includeModule("io.github.crazycodeboy", "takephoto") }
-        }
         google()
         mavenCentral()
     }
 }
 ```
 
-**2.** 在应用模块添加依赖。在 `gradle.properties` 中启用 `android.useAndroidX=true`。旧应用如果仍依赖 Support Library，请先评估[迁移到 AndroidX](https://developer.android.com/jetpack/androidx/migrate)。
+**2.** 在 `gradle.properties` 启用 `android.useAndroidX=true`。将下面的依赖加入应用模块。升级时替换 `io.github.crazycodeboy:takephoto:5.0.0` 并移除专用于旧 ZIP 的仓库，避免两个版本同时进入 APK。
 
 ```kotlin
-// app/build.gradle.kts or app/build.gradle
 dependencies {
-    implementation("io.github.crazycodeboy:takephoto:5.0.0")
+    implementation("com.geekailab:takephoto:5.0.1")
 }
 ```
+
+需要本地仓库时，可下载 [5.0.1 Maven ZIP](https://github.com/crazycodeboy/TakePhoto/releases/download/v5.0.1/takephoto-5.0.1-maven.zip)，核对 [SHA-256](https://github.com/crazycodeboy/TakePhoto/releases/download/v5.0.1/SHA256SUMS.txt) 后解压到项目根目录。参考[示例配置](../examples/quickstart/settings.gradle)将 `com.geekailab:takephoto` 限定到 `takephoto-repo`。继续使用 5.0.0 时请看[原版 ZIP 指南](https://github.com/crazycodeboy/TakePhoto/blob/v5.0.0/docs/android-build.md)。
 
 **3.** 在继承 `org.devio.takephoto.app.TakePhotoActivity` 的页面，每次请求前配置压缩。下面的两个入口共用一套回调。原始包名保留了 `uitl` 的拼写。完整的状态保存、成功、取消和失败处理见 [MainActivity.java](../examples/quickstart/src/main/java/org/devio/takephoto/quickstart/MainActivity.java)。
 
@@ -102,8 +88,6 @@ private void capturePhoto() {
 用 [ImageFlowTest](../takephoto_library/src/androidTest/java/org/devio/takephoto/ImageFlowTest.java) 的 `batchCannotOverwriteTheNextInputThroughAProviderAlias` 可复现。测试用程序生成红、蓝两张 JPEG，把蓝图的 TakePhoto 内容 URI 设为红图的输出，用 SHA-256 核对原图。请勿用个人照片测试覆盖行为。
 
 ## 从源码构建
-
-当前源码构建的 5.0.1 候选包使用 `com.geekailab:takephoto:5.0.1`。仅在本地解压仓库中使用这个坐标，并将上方仓库过滤器的 group 改为 `com.geekailab`。已下载的 5.0.0 ZIP 仍按上方示例接入。Java 导入路径不变。
 
 维护者可另行[生成 Maven Central 签名包](maven-central.md)。普通构建无需签名密钥。
 
