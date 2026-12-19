@@ -115,6 +115,7 @@ export function writeFixtures(out, pkgName, legacy) {
     public class Bitmap {
      public enum Config{ARGB_8888} public enum CompressFormat{JPEG}
      java.awt.image.BufferedImage im;public Bitmap(java.awt.image.BufferedImage im){this.im=im;}
+     public void recycle(){im.flush();}
      public boolean compress(CompressFormat f,int q,OutputStream out){
      var w=ImageIO.getImageWritersByFormatName("jpg").next();
      try(var temp=new ByteArrayOutputStream();var os=ImageIO.createImageOutputStream(temp)){

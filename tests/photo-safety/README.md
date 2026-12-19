@@ -43,6 +43,8 @@ The suite also checks temporary filename extensions and batch results. For [#507
 
 ## Android verification
 
+For peak process memory, output dimensions and byte limits, run the [large JPEG tests](large-jpeg.md) in separate instrumentation processes.
+
 The suite uses Java ImageIO for JPEG I/O. It substitutes Android collaborators, runs posted callbacks immediately and uses file URIs plus a simulated content provider. It does not exercise Android codecs or sampling, real providers, permissions, the real main thread, process death, UI, external crop applications, EXIF correction or Luban. A green run cannot certify an APK, AAR or target SDK.
 
 To exercise Android APIs, install JDK 17, Android SDK Platform 36 and Build Tools 35.0.0. Start an API 21, 35 or 36 emulator. Run the following from the repository root. Use `gradlew.bat` on Windows.

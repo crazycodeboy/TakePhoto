@@ -8,10 +8,10 @@ import android.os.Handler;
 
 import org.devio.takephoto.uitl.TFileUtils;
 
-import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.OutputStream;
 
 /**
  * 压缩照片
@@ -35,9 +35,10 @@ public class CompressImageUtil {
             @Override
             public void run() {
                 File output = null;
+                Bitmap bitmap = null;
                 boolean success = false;
                 try {
-                    Bitmap bitmap = config.isEnablePixelCompress()
+                    bitmap = config.isEnablePixelCompress()
                         ? decodeSampled(imagePath) : BitmapFactory.decodeFile(imagePath);
                     if (bitmap == null) {
                         throw new IOException("Cannot decode photo");
@@ -57,6 +58,9 @@ public class CompressImageUtil {
                             // The file is in our disposable cache.
                         }
                     }
+                } finally {
+                    // This worker owns the decode. Release it before starting the next photo.
+                    if (bitmap != null) bitmap.recycle();
                 }
                 if (success) {
                     sendMsg(true, output.getPath(), null, listener);
@@ -68,30 +72,43 @@ public class CompressImageUtil {
     }
 
     void writeJpeg(Bitmap bitmap, File output) throws IOException {
-        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        int quality = 100;
-        while (true) {
-            bytes.reset();
-            if (!bitmap.compress(Bitmap.CompressFormat.JPEG, quality, bytes) || bytes.size() == 0) {
-                throw new IOException("JPEG encoding failed");
+        long limit = config.isEnableQualityCompress() ? config.getMaxSize() : Long.MAX_VALUE;
+        if (limit <= 0) throw new IOException("Invalid byte limit");
+        // Both callers own a disposable cache file and delete it on failure.
+        for (int quality = 100; quality >= 5; quality -= 5) {
+            long size;
+            try (FileOutputStream file = new FileOutputStream(output)) {
+                LimitedOutput stream = new LimitedOutput(file, limit);
+                if (!bitmap.compress(Bitmap.CompressFormat.JPEG, quality, stream) || stream.size == 0) {
+                    throw new IOException("JPEG encoding failed");
+                }
+                size = stream.size;
             }
-            if (!config.isEnableQualityCompress() || bytes.size() <= config.getMaxSize()) {
-                break;
-            }
-            if (quality <= 5) {
-                throw new IOException("JPEG exceeds maxSize");
-            }
-            quality -= 5;
+            if (size > limit) continue;
+            if (output.length() != size) throw new IOException("Incomplete JPEG");
+            return;
+        }
+        throw new IOException("JPEG exceeds maxSize");
+    }
+
+    // Discard the rest of an oversized attempt without buffering the JPEG in the heap.
+    private static final class LimitedOutput extends OutputStream {
+        private final OutputStream file;
+        private final long limit;
+        private long size;
+
+        LimitedOutput(OutputStream file, long limit) {
+            this.file = file;
+            this.limit = limit;
         }
 
-        FileOutputStream stream = new FileOutputStream(output);
-        try {
-            bytes.writeTo(stream);
-        } finally {
-            stream.close();
+        @Override public void write(int value) throws IOException {
+            if (++size <= limit) file.write(value);
         }
-        if (output.length() != bytes.size()) {
-            throw new IOException("Incomplete JPEG");
+
+        @Override public void write(byte[] data, int offset, int length) throws IOException {
+            size += length;
+            if (size <= limit) file.write(data, offset, length);
         }
     }
 
