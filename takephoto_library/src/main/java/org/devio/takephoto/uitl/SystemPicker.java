@@ -89,18 +89,25 @@ public final class SystemPicker {
                     }
                     File copy = File.createTempFile("picked-", ".tmp", PhotoFiles.directory(cache));
                     copies.add(copy);
+                    JpegEnd jpeg = new JpegEnd();
                     try (InputStream input = resolver.openInputStream(item);
                          FileOutputStream output = new FileOutputStream(copy)) {
                         if (input == null) throw new IOException("Missing image stream");
                         byte[] bytes = new byte[16384];
                         int count;
-                        while ((count = input.read(bytes)) != -1) output.write(bytes, 0, count);
+                        while ((count = input.read(bytes)) != -1) {
+                            jpeg.accept(bytes, count);
+                            output.write(bytes, 0, count);
+                        }
                     }
                     BitmapFactory.Options bounds = new BitmapFactory.Options();
                     bounds.inJustDecodeBounds = true;
                     BitmapFactory.decodeFile(copy.getPath(), bounds);
                     if (bounds.outWidth <= 0 || bounds.outHeight <= 0 || bounds.outMimeType == null) {
                         throw new IOException("Invalid image");
+                    }
+                    if ("image/jpeg".equals(bounds.outMimeType) && !jpeg.complete()) {
+                        throw new IOException("Incomplete JPEG");
                     }
                     // Providers may report the original filename even after transcoding.
                     String suffix = "image/jpeg".equals(bounds.outMimeType) ? "jpg"

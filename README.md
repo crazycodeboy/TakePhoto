@@ -4,29 +4,29 @@
 
 **Android 拍照、系统选图、多选、裁剪与图片压缩。** 适合要把照片处理成上传文件，或正在迁移旧版 TakePhoto 的应用。
 
-AndroidX photo picker, camera, crop and compression with transparent PNG support. [Install from Maven Central](docs/android-build.md#add-to-an-android-app) or [try the standalone sample](https://github.com/crazycodeboy/TakePhoto/releases/download/v5.0.3/takephoto-5.0.3-quickstart.zip) without personal photos.
+AndroidX photo picker, camera, crop and compression with transparent PNG support. [Install from Maven Central](docs/android-build.md#add-to-an-android-app) or [try the standalone sample](https://github.com/crazycodeboy/TakePhoto/releases/download/v5.0.4/takephoto-5.0.4-quickstart.zip) without personal photos.
 
-**[5.0.3](docs/releases/5.0.3.md) · Android 5.0+（API 21）· AndroidX**
+**[5.0.4](docs/releases/5.0.4.md) · Android 5.0+（API 21）· AndroidX**
 
 ### 从 Maven Central 接入
 
 项目已配置 `google()` 和 `mavenCentral()` 时，在应用模块的 `dependencies` 中添加这一行即可。
 
 ```kotlin
-implementation("com.geekailab:takephoto:5.0.3")
+implementation("com.geekailab:takephoto:5.0.4")
 ```
 
 从 5.0.0 升级时，替换旧依赖并移除仅为 TakePhoto ZIP 添加的本地仓库。Java 导入路径不变。[接入与回调](docs/android-build.md) · [4.x 迁移清单](docs/migration.md)
 
-**5.0.3 的变化**　拍照确认后文件还在写入时，库会在后台短暂等待。选图与压缩支持 EXIF 镜像纠正，内置裁剪可同时指定比例和输出上限。透明 WebP 会压缩为 PNG，符合限制的动画保留原始字节。[升级与回退](docs/releases/5.0.3.md) · [连续拍照与方向测试](tests/photo-safety/camera.md)
+**5.0.4 的变化**　压缩时退出页面会释放进度框。选图时遇到缺少主图结束标记的 JPEG，库会在压缩前报告失败，多选时清理本批临时副本。可用合成图片验证两种场景。[升级与复测](docs/releases/5.0.4.md) · [连续拍照与方向测试](tests/photo-safety/camera.md)
 
 ### 不用个人照片，先试一次
 
-1. 下载[可直接打开的 Android 工程](https://github.com/crazycodeboy/TakePhoto/releases/download/v5.0.3/takephoto-5.0.3-quickstart.zip)，解压后用 Android Studio 打开 `TakePhotoQuickstart`。
+1. 下载[可直接打开的 Android 工程](https://github.com/crazycodeboy/TakePhoto/releases/download/v5.0.4/takephoto-5.0.4-quickstart.zip)，解压后用 Android Studio 打开 `TakePhotoQuickstart`。
 2. 使用 JDK 17 和 Android SDK 36 运行。首次构建需联网。示例会在设备上绘制一张插画，将它转成不超过 64 KiB 的 JPEG。
 3. 点“透明 PNG”，查看头像的半透明边框和输出大小，再试选图、拍照和取消。右图来自 Android 13 模拟器。
 
-[下载本地 Maven ZIP](https://github.com/crazycodeboy/TakePhoto/releases/download/v5.0.3/takephoto-5.0.3-maven.zip) · [发布说明与校验文件](https://github.com/crazycodeboy/TakePhoto/releases/tag/v5.0.3) · [相册安全测试](tests/photo-safety/README.md) · [Apache 2.0](LICENSE)
+[下载本地 Maven ZIP](https://github.com/crazycodeboy/TakePhoto/releases/download/v5.0.4/takephoto-5.0.4-maven.zip) · [发布说明与校验文件](https://github.com/crazycodeboy/TakePhoto/releases/tag/v5.0.4) · [相册安全测试](tests/photo-safety/README.md) · [Apache 2.0](LICENSE)
 
 <br clear="right">
 

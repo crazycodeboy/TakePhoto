@@ -25,6 +25,9 @@ export function writeFixtures(out, pkgName, legacy) {
         launched=i;launchedCode=n;
     }
     public android.content.pm.PackageManager getPackageManager(){return new android.content.pm.PackageManager();}}`);
+    if (!legacy) t('app.ProgressCleanup',`class ProgressCleanup {
+    ProgressCleanup(android.app.Activity owner, Object fragment, Runnable release){}
+    void unregister(){}}`);
     a('app.ProgressDialog',`public class ProgressDialog {
     public ProgressDialog(Activity a){}
     public void setTitle(String x){}

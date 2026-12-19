@@ -1,18 +1,18 @@
 # TakePhoto 5.x 接入与迁移
 
-[首页](../README.md) · [4.x 风险排查](migration.md) · [完整示例](../examples/quickstart/src/main/java/org/devio/takephoto/quickstart/MainActivity.java) · [发布页与校验文件](https://github.com/crazycodeboy/TakePhoto/releases/tag/v5.0.3)
+[首页](../README.md) · [4.x 风险排查](migration.md) · [完整示例](../examples/quickstart/src/main/java/org/devio/takephoto/quickstart/MainActivity.java) · [发布页与校验文件](https://github.com/crazycodeboy/TakePhoto/releases/tag/v5.0.4)
 
-**升级前先确认最低系统要求。** 5.0.3 需要 Android 5.0（API 21）及以上、AndroidX 和重新编译。仍支持 API 14–20 的应用可先保留旧版，按[原图保护清单](migration.md)隔离输入，评估提高最低版本的影响。为旧入口留好回滚开关。
+**升级前先确认最低系统要求。** 5.0.4 需要 Android 5.0（API 21）及以上、AndroidX 和重新编译。仍支持 API 14–20 的应用可先保留旧版，按[原图保护清单](migration.md)隔离输入，评估提高最低版本的影响。为旧入口留好回滚开关。
 
 ## 先跑起来
 
-下载[5.0.3 独立示例 ZIP](https://github.com/crazycodeboy/TakePhoto/releases/download/v5.0.3/takephoto-5.0.3-quickstart.zip)，核对发布页的 `SHA256SUMS.txt` 后解压。用 Android Studio 打开 `TakePhotoQuickstart`，选择 JDK 17、Android SDK Platform 36 和 Build Tools 35.0.0。也可以设置 `JAVA_HOME` 与 `ANDROID_HOME`，连接测试设备后在这个目录执行 `./gradlew installDebug`。Windows 请用 `gradlew.bat`。
+下载[5.0.4 独立示例 ZIP](https://github.com/crazycodeboy/TakePhoto/releases/download/v5.0.4/takephoto-5.0.4-quickstart.zip)，核对发布页的 `SHA256SUMS.txt` 后解压。用 Android Studio 打开 `TakePhotoQuickstart`，选择 JDK 17、Android SDK Platform 36 和 Build Tools 35.0.0。也可以设置 `JAVA_HOME` 与 `ANDROID_HOME`，连接测试设备后在这个目录执行 `./gradlew installDebug`。Windows 请用 `gradlew.bat`。
 
 首次构建需要网络。打开 TakePhoto，应用会在本机生成一张插画。切换“JPEG 风景图”和“透明 PNG”检查透明度和 64 KiB 上限，或用“选择照片”和“拍照”测试回调。输入已经很小时，转换为 JPEG 可能增大文件。实际字节数与像素尺寸以设备为准。
 
 ## Add to an Android app
 
-### 5.0.3 · Maven Central
+### 5.0.4 · Maven Central
 
 Use AndroidX and minSdk 21+. Add the repositories to your existing settings and the dependency to your app module. No local ZIP is required. When upgrading from 5.0.0, replace the old dependency and remove its dedicated local repository. Java imports are unchanged.
 
@@ -31,11 +31,11 @@ dependencyResolutionManagement {
 
 ```kotlin
 dependencies {
-    implementation("com.geekailab:takephoto:5.0.3")
+    implementation("com.geekailab:takephoto:5.0.4")
 }
 ```
 
-需要本地仓库时，可下载 [5.0.3 Maven ZIP](https://github.com/crazycodeboy/TakePhoto/releases/download/v5.0.3/takephoto-5.0.3-maven.zip)，核对 [SHA-256](https://github.com/crazycodeboy/TakePhoto/releases/download/v5.0.3/SHA256SUMS.txt) 后解压到项目根目录。参考[示例配置](../examples/quickstart/settings.gradle)将 `com.geekailab:takephoto` 限定到 `takephoto-repo`。继续使用 5.0.0 时请看[原版 ZIP 指南](https://github.com/crazycodeboy/TakePhoto/blob/v5.0.0/docs/android-build.md)。
+需要本地仓库时，可下载 [5.0.4 Maven ZIP](https://github.com/crazycodeboy/TakePhoto/releases/download/v5.0.4/takephoto-5.0.4-maven.zip)，核对 [SHA-256](https://github.com/crazycodeboy/TakePhoto/releases/download/v5.0.4/SHA256SUMS.txt) 后解压到项目根目录。参考[示例配置](../examples/quickstart/settings.gradle)将 `com.geekailab:takephoto` 限定到 `takephoto-repo`。继续使用 5.0.0 时请看[原版 ZIP 指南](https://github.com/crazycodeboy/TakePhoto/blob/v5.0.0/docs/android-build.md)。
 
 **3.** 在继承 `org.devio.takephoto.app.TakePhotoActivity` 的页面，每次请求前配置压缩。下面的两个入口共用一套回调。原始包名保留了 `uitl` 的拼写。完整的状态保存、成功、取消和失败处理见 [MainActivity.java](../examples/quickstart/src/main/java/org/devio/takephoto/quickstart/MainActivity.java)。
 
@@ -86,6 +86,10 @@ private void capturePhoto() {
 **自 5.0.1 起的额外检查**　启动第一张裁剪前，库会复制列表并比较本地文件和 TakePhoto FileProvider URI 对应的规范路径。发现输入输出冲突或重复目标时整批回调一次 `takeFail`。同一张原图可以裁两次，只要输出各自独立。第三方内容 URI 可能无法映射到本地路径，仍应始终使用新目标。这项检查尚未包含在 5.0.0 下载包中。
 
 用 [ImageFlowTest](../takephoto_library/src/androidTest/java/org/devio/takephoto/ImageFlowTest.java) 的 `batchCannotOverwriteTheNextInputThroughAProviderAlias` 可复现。测试用程序生成红、蓝两张 JPEG，把蓝图的 TakePhoto 内容 URI 设为红图的输出，用 SHA-256 核对原图。请勿用个人照片测试覆盖行为。
+
+## 压缩与选图（5.0.4）
+
+开启进度框后，结束 Activity 或移除 Fragment 会释放窗口。收到截断 JPEG 时请在失败回调中提示重新选择，避免沿用上一次的上传列表。详见[升级与复测](releases/5.0.4.md)。
 
 ## 拍摄和裁剪（5.0.3）
 

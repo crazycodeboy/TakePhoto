@@ -30,7 +30,7 @@ function run(baseline) {
         const pkg = baseline?.pkg ?? currentPackage;
         const sourcePath = 'takephoto_library/src/main/java/' + pkg.replaceAll('.', '/') + '/';
         const sources = writeFixtures(dir, pkg, Boolean(baseline));
-        const names = baseline ? units : [...units, 'uitl/PhotoFiles', 'compress/ImageEncoder'];
+        const names = baseline ? units : [...units, 'uitl/PhotoFiles', 'uitl/JpegEnd', 'compress/ImageEncoder'];
         for (const name of names) {
             const file = sourcePath + name + '.java';
             if (baseline) {
@@ -43,10 +43,14 @@ function run(baseline) {
             }
         }
         // Only adapt the test imports to the pre-4.1 namespace. Never rewrite library sources.
+        if (!baseline) sources.push(join(here, 'JpegEndTest.java'));
         const test = join(dir, 'PhotoSafety.java');
         writeFileSync(test, readFileSync(join(here, 'PhotoSafety.java'), 'utf8').replaceAll(currentPackage, pkg));
         const java = cmd => process.env.JAVA_HOME ? join(process.env.JAVA_HOME, 'bin', cmd) : cmd;
         exec(java('javac'), ['-encoding', 'UTF-8', '-proc:none', '-d', dir, ...sources, test]);
+        if (!baseline) {
+            console.log(exec(java('java'), ['-Djava.awt.headless=true', '-cp', dir, currentPackage + '.uitl.JpegEndTest']).trim());
+        }
         const log = exec(java('java'), ['-Djava.awt.headless=true', '-cp', dir, 'PhotoSafety']);
         const lines = log.trim().split(/\r?\n/);
         const observations = lines.filter(line => line.startsWith('OBS ')).map(line => line.slice(4));
