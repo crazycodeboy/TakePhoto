@@ -18,6 +18,7 @@ import org.devio.takephoto.app.TakePhotoImpl;
 import org.devio.takephoto.compress.CompressConfig;
 import org.devio.takephoto.model.CropOptions;
 import org.devio.takephoto.model.LubanOptions;
+import org.devio.takephoto.model.MultipleCrop;
 import org.devio.takephoto.model.TImage;
 import org.devio.takephoto.model.TResult;
 import org.devio.takephoto.model.TakePhotoOptions;
@@ -34,6 +35,8 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
@@ -148,6 +151,128 @@ public class ImageFlowTest {
         assertNotNull("crop output", host.output);
         assertEquals("content", host.output.getScheme());
         return host.output;
+    }
+
+    private void startBatch(ArrayList<Uri> inputs, ArrayList<Uri> outputs) {
+        startBatch(MultipleCrop.of(inputs, outputs, TImage.FromType.OTHER));
+    }
+
+    private void startBatch(MultipleCrop batch) {
+        scenario.onActivity(a -> {
+            try {
+                a.api.onCrop(batch, new CropOptions.Builder().setWithOwnCrop(true).create());
+            } catch (Exception e) {
+                throw new AssertionError(e);
+            }
+        });
+    }
+
+    private ArrayList<Uri> pair(Uri first, Uri second) {
+        return new ArrayList<>(Arrays.asList(first, second));
+    }
+
+    private void finishBatchStep(int color) throws IOException {
+        assertEquals(TConstant.RC_CROP, host.code);
+        writePhoto(host.output, color);
+        scenario.onActivity(a -> a.api.onActivityResult(a.code, Activity.RESULT_OK, null));
+    }
+
+    @Test public void batchCannotOverwriteTheNextInputThroughAProviderAlias() throws Exception {
+        byte[] first = digest(source), second = digest(target);
+        File other = new File(source.getParentFile(), source.getName() + ".other.jpg");
+        try {
+            startBatch(pair(Uri.fromFile(source), Uri.fromFile(target)),
+                pair(TUriParse.getUriForFile(host, target), Uri.fromFile(other)));
+            // Simulate one successful crop if the library incorrectly lets it start.
+            if (host.output != null) {
+                finishBatchStep(Color.GREEN);
+                scenario.onActivity(a -> a.api.onActivityResult(a.code, Activity.RESULT_CANCELED, null));
+            }
+            assertArrayEquals("the second input was replaced", second, digest(target));
+            assertArrayEquals(first, digest(source));
+            assertFalse(other.exists());
+            assertNull("must reject before launching a cropper", host.output);
+            expect("fail");
+        } finally {
+            other.delete();
+        }
+    }
+
+    @Test public void batchChecksTheLastOutputBeforeStartingTheFirstCrop() throws Exception {
+        byte[] before = digest(source);
+        File unused = new File(source.getParentFile(), source.getName() + ".unused.jpg");
+        startBatch(pair(TUriParse.getUriForFile(host, source), Uri.fromFile(target)),
+            pair(Uri.fromFile(unused), Uri.fromFile(source)));
+        assertNull(host.output);
+        expect("fail");
+        assertFalse(unused.exists());
+        assertArrayEquals(before, digest(source));
+    }
+
+    @Test public void batchRejectsTwoNamesForOneOutput() throws Exception {
+        File duplicate = new File(source.getParentFile(), source.getName() + ".duplicate.jpg");
+        startBatch(pair(Uri.fromFile(source), Uri.fromFile(target)),
+            pair(Uri.fromFile(duplicate), TUriParse.getUriForFile(host, duplicate)));
+        assertNull(host.output);
+        expect("fail");
+        assertFalse(duplicate.exists());
+    }
+
+    @Test public void batchKeepsDistinctOutputsInOrderWhenTheCallerReusesItsLists() throws Exception {
+        byte[] first = digest(source), second = digest(target);
+        File green = new File(source.getParentFile(), source.getName() + ".green.jpg");
+        File yellow = new File(source.getParentFile(), source.getName() + ".yellow.jpg");
+        try {
+            ArrayList<Uri> in = pair(Uri.fromFile(source), Uri.fromFile(target));
+            ArrayList<Uri> out = pair(Uri.fromFile(green), TUriParse.getUriForFile(host, yellow));
+            MultipleCrop batch = MultipleCrop.of(in, out, TImage.FromType.OTHER);
+            batch.gettImages().get(1).setFromType(TImage.FromType.CAMERA);
+            startBatch(batch);
+            // Changing a caller-owned list after validation must not redirect a later write.
+            out.set(1, Uri.fromFile(source));
+            finishBatchStep(Color.GREEN);
+            assertTrue(host.callbacks.isEmpty());
+            finishBatchStep(Color.YELLOW);
+            expect("ok");
+            assertArrayEquals(first, digest(source));
+            assertArrayEquals(second, digest(target));
+            assertEquals(2, host.result.getImages().size());
+            for (int i = 0; i < 2; i++) {
+                TImage item = host.result.getImages().get(i);
+                assertTrue(item.isCropped());
+                assertEquals(i == 0 ? TImage.FromType.OTHER : TImage.FromType.CAMERA, item.getFromType());
+                File output = new File(item.getOriginalPath());
+                assertEquals((i == 0 ? green : yellow).getCanonicalFile(), output.getCanonicalFile());
+                Bitmap bitmap = BitmapFactory.decodeFile(output.getPath());
+                assertNotNull(bitmap);
+                int pixel = bitmap.getPixel(1, 1);
+                assertTrue(Color.green(pixel) > 200);
+                assertTrue(i == 0 ? Color.red(pixel) < 50 : Color.red(pixel) > 200);
+            }
+        } finally {
+            green.delete();
+            yellow.delete();
+        }
+    }
+
+    @Test public void automaticBatchCanCropOneInputTwiceToDifferentOutputs() throws Exception {
+        byte[] before = digest(source);
+        Uri photo = Uri.fromFile(source);
+        MultipleCrop batch = MultipleCrop.of(pair(photo, photo), host, TImage.FromType.OTHER);
+        File a = new File(batch.getOutUris().get(0).getPath());
+        File b = new File(batch.getOutUris().get(1).getPath());
+        try {
+            startBatch(batch);
+            finishBatchStep(Color.GREEN);
+            finishBatchStep(Color.YELLOW);
+            expect("ok");
+            assertNotEquals(a.getCanonicalFile(), b.getCanonicalFile());
+            assertTrue(a.length() > 0 && b.length() > 0);
+            assertArrayEquals(before, digest(source));
+        } finally {
+            a.delete();
+            b.delete();
+        }
     }
 
     @Test public void cancelledCropIgnoresThumbnailAndStagedBytes() throws Exception {

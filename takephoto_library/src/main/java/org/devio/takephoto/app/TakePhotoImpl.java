@@ -34,6 +34,7 @@ import org.devio.takephoto.uitl.TUtils;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.Map;
 
 /**
@@ -342,8 +343,54 @@ public class TakePhotoImpl implements TakePhoto {
             || multipleCrop.getUris().isEmpty() || multipleCrop.getUris().size() != multipleCrop.getOutUris().size()) {
             throw new TException(TExceptionType.TYPE_URI_NULL);
         }
-        this.multipleCrop = multipleCrop;
-        onCrop(multipleCrop.getUris().get(0), multipleCrop.getOutUris().get(0), options);
+        try {
+            this.multipleCrop = prepareBatch(multipleCrop);
+        } catch (IOException | SecurityException error) {
+            failCrop();
+            return;
+        }
+        if (this.multipleCrop == null) {
+            failCrop();
+            return;
+        }
+        onCrop(this.multipleCrop.getUris().get(0), this.multipleCrop.getOutUris().get(0), options);
+    }
+
+    // A successful crop replaces its destination. Check the entire batch before
+    // launching the first cropper, including paths shared across different rows.
+    private MultipleCrop prepareBatch(MultipleCrop request) throws IOException {
+        Activity activity = contextWrap.getActivity();
+        ArrayList<Uri> inputs = new ArrayList<>(request.getUris());
+        ArrayList<Uri> outputs = new ArrayList<>(request.getOutUris());
+        HashSet<File> reserved = new HashSet<>();
+        for (Uri input : inputs) {
+            if (input == null) return null;
+            String path = TUriParse.parseOwnUri(activity, input);
+            // External content URIs are opaque. Do not query a provider for its filesystem path.
+            if (path != null) {
+                reserved.add(new File(path).getCanonicalFile());
+            } else if ("file".equals(input.getScheme())
+                || TConstant.getFileProviderName(activity).equals(input.getAuthority())) {
+                return null;
+            }
+        }
+        for (int i = 0; i < outputs.size(); i++) {
+            File output = cropDestination(outputs.get(i));
+            if (output == null || !reserved.add(output.getCanonicalFile())) return null;
+            // TImage needs a filesystem path even when given a TakePhoto content URI.
+            outputs.set(i, Uri.fromFile(output));
+        }
+
+        // The caller may reuse either list while the external activity is open.
+        ArrayList<TImage> images = request.gettImages();
+        if (images == null || images.size() != inputs.size()) return null;
+        MultipleCrop batch = MultipleCrop.of(inputs, outputs, TImage.FromType.OTHER);
+        for (int i = 0; i < images.size(); i++) {
+            if (images.get(i) == null) return null;
+            batch.gettImages().get(i).setFromType(images.get(i).getFromType());
+        }
+        batch.hasFailed = request.hasFailed;
+        return batch;
     }
 
     private Uri correctedCapture(Uri source) throws TException {
@@ -358,7 +405,7 @@ public class TakePhotoImpl implements TakePhoto {
         this.cropOptions = options;
         Activity activity = contextWrap.getActivity();
         try {
-            File destination = cropDestination();
+            File destination = cropDestination(outPutUri);
             String inputPath = TUriParse.parseOwnUri(activity, imageUri);
             if (imageUri == null || options == null || destination == null
                 || (inputPath != null && destination.getCanonicalFile().equals(new File(inputPath).getCanonicalFile()))) {
@@ -379,7 +426,7 @@ public class TakePhotoImpl implements TakePhoto {
         }
     }
 
-    private File cropDestination() {
+    private File cropDestination(Uri outPutUri) {
         if (outPutUri == null) return null;
         Activity activity = contextWrap.getActivity();
         if (!"file".equals(outPutUri.getScheme())
@@ -407,7 +454,7 @@ public class TakePhotoImpl implements TakePhoto {
         if (cropStage == null) return false;
         try {
             IntentUtils.revokeCropOutput(contextWrap.getActivity(), cropStage);
-            File destination = cropDestination();
+            File destination = cropDestination(outPutUri);
             if (destination == null || !cropStage.getParentFile().equals(destination.getParentFile())) return false;
             if (!hasImageBounds(cropStage) || !cropStage.renameTo(destination)) return false;
             cropStage = null;
