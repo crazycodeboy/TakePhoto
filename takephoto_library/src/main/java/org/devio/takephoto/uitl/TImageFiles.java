@@ -92,7 +92,7 @@ public class TImageFiles {
             throw new TException(TExceptionType.TYPE_NOT_IMAGE);
         }
         try {
-            return new File(PhotoFiles.directory(context.getCacheDir()), UUID.randomUUID() + "." + minType);
+            return new File(PhotoFiles.directory(context.getCacheDir()), UUID.randomUUID() + (minType.startsWith(".") ? minType : "." + minType));
         } catch (IOException e) {
             throw new TException(TExceptionType.TYPE_WRITE_FAIL);
         }
